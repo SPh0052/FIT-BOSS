@@ -1,24 +1,49 @@
 # backend/config.py
-from pydantic_settings import BaseSettings
 import os
+from pydantic_settings import BaseSettings
+
 class Settings(BaseSettings):
-    # 여기에 변수명만 선언합니다. (기본값 X -> 보안 강화)
-    # .env 파일에 이 이름들이 반드시 있어야 합니다.
+    """
+    [환경 변수 관리 클래스]
+    .env 파일의 내용을 읽어와 Python 객체로 매핑합니다.
+    Pydantic을 사용하여 데이터 타입(str, int 등)을 자동으로 검증합니다.
+    """
+
+    # ----------------------------------------------------------------
+    # 1. 데이터베이스(MySQL) 연결 정보
+    # .env 파일에 해당 변수들이 없으면 에러가 발생하여 서버가 켜지지 않습니다 (안전장치).
+    # ----------------------------------------------------------------
     MYSQL_USER: str
     MYSQL_PASSWORD: str
     MYSQL_HOST: str
     MYSQL_PORT: int
     MYSQL_DB: str
     
-    SECRET_KEY: str
-    ALGORITHM: str = "HS256" # 이건 공개돼도 상관없는 알고리즘이라 기본값 가능
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    # ----------------------------------------------------------------
+    # 2. 보안 및 인증(JWT) 관련 설정
+    # ----------------------------------------------------------------
+    SECRET_KEY: str  # JWT 서명에 사용되는 비밀키 (절대 노출 금지)
+    
+    # 기본값(default)이 있는 설정들
+    # .env에 값이 없으면 아래 기본값이 자동으로 사용됩니다.
+    ALGORITHM: str = "HS256"            # JWT 암호화 알고리즘
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30  # 토큰 만료 시간 (분 단위)
 
     class Config:
+        """
+        [Pydantic 설정 내부 클래스]
+        .env 파일을 찾는 경로와 인코딩 방식을 정의합니다.
+        """
+        # 현재 파일(config.py)의 절대 경로를 기준으로 디렉토리 위치를 찾습니다.
         base_dir = os.path.dirname(os.path.abspath(__file__))
-        # 그 폴더 안에 있는 .env 파일을 지목
+        
+        # 해당 디렉토리 내의 '.env' 파일을 로드 대상으로 지정합니다.
         env_file = os.path.join(base_dir, ".env")
         env_file_encoding = "utf-8"
 
-# 설정 인스턴스 생성 (이걸 다른 파일에서 가져다 씀)
+# ----------------------------------------------------------------
+# 전역 설정 인스턴스 생성
+# 다른 파일에서는 이 'settings' 변수를 import 해서 사용합니다.
+# 예: settings.MYSQL_USER
+# ----------------------------------------------------------------
 settings = Settings()
