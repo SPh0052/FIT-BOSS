@@ -6,14 +6,13 @@
 
 
 ## 🛠 변경 사항 (Changes)
-- **BE (Django)**: 
-  - (예: accounts/views.py 로그인 로직 추가)
-  - (예: User 모델 필드 수정)
+- **BE (FastAPI)**: 
+  - 
 - **FE (Vue)**: 
-  - (예: LoginView.vue 컴포넌트 마크업 및 스타일링)
-  - (예: Pinia user store 생성)
+  - 
 
 ## 📸 스크린샷 (Screenshots)
+
 ## 🧪 테스트 계획 (Test Plan)
 1. (예: /login 페이지 접속)
 2. (예: 아이디/비번 입력 후 로그인 버튼 클릭)
