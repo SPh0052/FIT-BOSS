@@ -25,9 +25,19 @@ class Settings(BaseSettings):
     SECRET_KEY: str  # JWT 서명에 사용되는 비밀키 (절대 노출 금지)
     
     # 기본값(default)이 있는 설정들
-    # .env에 값이 없으면 아래 기본값이 자동으로 사용됩니다.
     ALGORITHM: str = "HS256"            # JWT 암호화 알고리즘
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30  # 토큰 만료 시간 (분 단위)
+
+    # ----------------------------------------------------------------
+    # 3. 구글 소셜 로그인 (OAuth2) 설정
+    # 구글 클라우드 콘솔(Google Cloud Console)에서 발급받은 정보를 입력합니다.
+    # ----------------------------------------------------------------
+    GOOGLE_CLIENT_ID: str      # 구글 API 콘솔에서 발급받은 클라이언트 ID
+    GOOGLE_CLIENT_SECRET: str  # 구글 API 콘솔에서 발급받은 클라이언트 보안 비밀 (노출 금지)
+    
+    # 구글 콘솔에 등록한 '승인된 리디렉션 URI'와 토씨 하나 틀리지 않고 똑같아야 합니다.
+    # 예: http://localhost:5173/auth/callback (프론트엔드 주소)
+    GOOGLE_REDIRECT_URI: str   
 
     class Config:
         """
@@ -44,6 +54,6 @@ class Settings(BaseSettings):
 # ----------------------------------------------------------------
 # 전역 설정 인스턴스 생성
 # 다른 파일에서는 이 'settings' 변수를 import 해서 사용합니다.
-# 예: settings.MYSQL_USER
+# 예: settings.GOOGLE_CLIENT_ID
 # ----------------------------------------------------------------
-settings = Settings()
+settings = Settings() #type:ignore

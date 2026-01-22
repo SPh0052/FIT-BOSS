@@ -17,20 +17,21 @@ class User(Base):
     # 이메일: 로그인 ID로 사용되며 중복될 수 없음 (Unique)
     email = Column(String(100), unique=True, nullable=False)
     
+    name = Column(String(50), nullable=True) # 구글 닉네임 저장용
     # 성별: 'M'(남성) 또는 'F'(여성)만 저장 가능 (Enum 타입)
-    gender = Column(Enum("M", "F", name="gender_enum"), nullable=False)
+    gender = Column(Enum("M", "F", name="gender_enum"), nullable=True)
     
     # 신장(cm): BMI 및 운동 소모 칼로리 계산용
-    height = Column(Float, nullable=False)
+    height = Column(Float, nullable=True)
     
     # 체중(kg): BMI 및 운동 소모 칼로리 계산용
-    weight = Column(Float, nullable=False)
+    weight = Column(Float, nullable=True)
     
     # 회원가입 일시: 데이터 생성 시 현재 시간 자동 입력
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     
     # 정보 수정 일시: 데이터 수정 시 현재 시간으로 자동 갱신 (onupdate 옵션)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),nullable=True)
 
     # [관계 설정] 
     # User(1) : HealthLog(N) -> 한 명의 유저는 여러 개의 운동 기록을 가짐
