@@ -8,7 +8,9 @@ from router import router as auth_router
 app = FastAPI(
     title="SSAFY FIT-BOSS Backend",
     description="운동 추천 및 게이미피케이션 플랫폼 API",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url="/api/v1/docs",       # <--- 이 부분 추가
+    openapi_url="/api/v1/openapi.json" # <--- 이 부분 추가
 )
 
 # [중요 2] CORS 설정 (프론트엔드와 통신하기 위해 필수!)
