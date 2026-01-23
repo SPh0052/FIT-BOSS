@@ -1,7 +1,7 @@
 # backend/config.py
 import os
 from pydantic_settings import BaseSettings
-
+from typing import Optional
 class Settings(BaseSettings):
     """
     [환경 변수 관리 클래스]
@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # 구글 콘솔에 등록한 '승인된 리디렉션 URI'와 토씨 하나 틀리지 않고 똑같아야 합니다.
     # 예: http://localhost:5173/auth/callback (프론트엔드 주소)
     GOOGLE_REDIRECT_URI: str   
-
+    MM_WEBHOOK_URL: Optional[str] = None
     class Config:
         """
         [Pydantic 설정 내부 클래스]
