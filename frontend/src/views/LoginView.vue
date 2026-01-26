@@ -1,3 +1,4 @@
+<!-- LoginView.vue -->
 <template>
   <div class="login-page d-flex align-items-center justify-content-center">
     <div class="overlay"></div>

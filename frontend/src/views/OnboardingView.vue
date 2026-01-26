@@ -1,3 +1,4 @@
+<!-- OnboardingView.vue -->
 <template>
   <div class="onboarding-page d-flex align-items-center justify-content-center">
     <div class="card game-card shadow-lg p-4 animate-pop-in">

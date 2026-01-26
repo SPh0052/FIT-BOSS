@@ -1,30 +1,35 @@
-from fastapi import FastAPI
-from starlette.middleware.cors import CORSMiddleware
-
-# [중요 1] 우리가 만든 로그인 로직(router.py)을 가져옵니다.
-# 파일명이 router.py이고, 그 안의 변수명이 router라고 가정합니다.
-from router import router as auth_router
-
 import os
 import requests
 import traceback
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
+# [중요 1] 라우터 가져오기
+# 1. 기존 로그인 로직 (router.py 파일)
+from router import router as auth_router
+# 2. [NEW] 새로 만든 유저/마이페이지 로직 (routers/user_router.py 파일)
+from routers import user_router
+
+# .env 파일 로드
+load_dotenv()
+
+# FastAPI 앱 설정
 app = FastAPI(
     title="SSAFY FIT-BOSS Backend",
     description="운동 추천 및 게이미피케이션 플랫폼 API",
     version="1.0.0",
-    docs_url="/api/v1/docs",       # <--- 이 부분 추가
-    openapi_url="/api/v1/openapi.json" # <--- 이 부분 추가
+    # [중요] 스웨거 문서 주소 설정 (접속 주소: http://localhost:8000/api/v1/docs)
+    docs_url="/api/v1/docs",       
+    openapi_url="/api/v1/openapi.json" 
 )
 
-# [중요 2] CORS 설정 (프론트엔드와 통신하기 위해 필수!)
-# 이게 없으면 Vue에서 로그인 버튼 눌렀을 때 'Network Error' 또는 'CORS Error'가 뜹니다.
+# [중요 2] CORS 설정 (프론트엔드 통신 허용)
 origins = [
-    "http://localhost:5173",      # Vue 기본 주소
-    "http://127.0.0.1:5173",      # IP로 접속할 경우
+    "http://localhost:5173",      # Vue 로컬 (npm run dev)
+    "http://127.0.0.1:5173",      # IP 접속
+    # 배포된 프론트엔드 도메인이 있다면 여기에 추가 (예: "https://j10...ssafy.io")
 ]
 
 app.add_middleware(
@@ -35,15 +40,17 @@ app.add_middleware(
     allow_headers=["*"],          # 모든 헤더 허용
 )
 
-# [중요 3] 가져온 라우터를 앱에 등록합니다.
-# prefix="/api/v1"을 붙이면 주소 앞에 자동으로 붙습니다.
-# 예: http://localhost:8000/api/v1/auth/google
+# [중요 3] 라우터 등록 (여기서 URL이 연결됩니다)
+
+# 1. 구글 로그인 (기존) -> /api/v1/auth/google 등
 app.include_router(auth_router, prefix="/api/v1")
 
-# .env 파일 로드
-load_dotenv()
+# 2. [NEW] 마이페이지/유저 (신규) -> /api/v1/users/me/profile 등
+# user_router 내부에서 이미 prefix="/api/v1/users"를 설정했으므로 그대로 등록합니다.
+app.include_router(user_router.router)
 
-# 환경변수에서 Webhook URL 가져오기 (없으면 None)
+
+# [중요 4] Mattermost 알림 설정
 MM_WEBHOOK_URL = os.getenv("MM_WEBHOOK_URL")
 
 def send_mattermost_alert(error_msg: str):
@@ -72,7 +79,7 @@ async def catch_exceptions_middleware(request: Request, call_next):
         error_trace = traceback.format_exc()
         print(f"SERVER ERROR: {error_trace}")
         
-        # 2. Mattermost 알림 발송 (비동기 처리가 좋지만, 간단하게 동기로 처리)
+        # 2. Mattermost 알림 발송
         send_mattermost_alert(error_trace)
         
         # 3. 클라이언트에게 500 에러 응답
@@ -81,7 +88,6 @@ async def catch_exceptions_middleware(request: Request, call_next):
             content={"message": "Internal Server Error. 관리자에게 알림이 전송되었습니다."}
         )
 
-# ... 아래에 기존 API 라우터들 ...
 # 헬스 체크 API
 @app.get("/")
 def health_check():

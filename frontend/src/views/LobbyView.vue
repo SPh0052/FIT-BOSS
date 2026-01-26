@@ -1,3 +1,4 @@
+<!-- LobbyView.vue -->
 <template>
   <div class="lobby-page">
     <nav class="navbar navbar-dark bg-transparent px-4 py-3">
