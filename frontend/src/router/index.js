@@ -1,8 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import LoginView from '../views/LoginView.vue'
-import OnboardingView from '../views/OnboardingView.vue'
-import AuthCallbackView from '../views/AuthCallbackView.vue'
-import LobbyView from '../views/LobbyView.vue'
+import LoginView from '../views/users/LoginView.vue'
+import AuthCallbackView from '../views/users/AuthCallbackView.vue'
+import OnboardingView from '../views/users/OnboardingView.vue'
+import LobbyView from '../views/users/LobbyView.vue'
+import MyPageView from '../views/users/MyPageView.vue'
 
 
 const router = createRouter({
@@ -28,6 +29,11 @@ const router = createRouter({
             path: '/lobby',
             name: 'lobby',
             component: LobbyView
+        },
+        {
+            path: '/mypage',
+            name: 'mypage',
+            component: MyPageView
         }
     ]
 })

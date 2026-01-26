@@ -48,7 +48,7 @@ import axios from 'axios';
 
 const router = useRouter();
 const profile = reactive({
-  name: '', // 이름
+  name: '', // (참고: 현재 백엔드 로직상 이름 업데이트가 포함 안 되어 있다면 무시될 수 있음)
   gender: 'M',
   height: null,
   weight: null
@@ -64,9 +64,10 @@ const submitProfile = async () => {
   try {
     const token = localStorage.getItem('accessToken');
     
-    // 백엔드 PUT 요청
-    // (현재 백엔드는 name을 받지 않도록 되어있을 수 있으니, 필요시 백엔드 models.py/schemas.py 업데이트 필요)
-    await axios.put(`${import.meta.env.VITE_API_BASE_URL}/user/profile`, profile, {
+    // [수정 완료] 백엔드 스펙에 맞게 변경
+    // 1. Method: PUT -> POST
+    // 2. URL: /user/profile -> /users/me/profile
+    await axios.post(`${import.meta.env.VITE_API_BASE_URL}/users/me/profile`, profile, {
       headers: { Authorization: `Bearer ${token}` }
     });
 
