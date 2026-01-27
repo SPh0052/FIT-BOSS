@@ -148,7 +148,7 @@ class GameStartRes(BaseModel):
     session_id: int          # 생성된 game_log_id
     boss_info: BossInfoDTO
     user_calibration: UserCalibrationData
-    message: str = "Game session started successfully"
+    message: str
 
     class Config:
         from_attributes = True

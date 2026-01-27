@@ -191,5 +191,5 @@ class GameLog(Base):
 
     user = relationship("User", back_populates="game_logs")
     boss = relationship("Boss", back_populates="game_logs")
-    # health_log 관계 정의 시 uselist=False 등으로 1:1 설정 권장
-    health_log = relationship("HealthLog", back_populates="game_log")
+    # health_log 관계 정의 시 uselist=False 등으로 1:1 설정 
+    health_log = relationship("HealthLog", back_populates="game_log", uselist=False)
