@@ -45,7 +45,7 @@ def update_user_profile_logic(db: Session, user_id: int, req: ProfileUpdateReq):
     # 2-2. 새 로그에 들어갈 데이터 준비
     # 요청(req)에 값이 있으면 그걸 쓰고, 없으면(None) 이전 기록(latest_log)을 사용 (계승)
     new_data = {
-        "skeletal_muscle": req.skeletal_muscle if req.skeletal_muscle is not None else getattr(latest_log, "skeletal_muscle", None),
+        "skeletal_muscle": req.skeletal_muscle if req.skeletal_muscle is not None else (latest_log.skeletal_muscle if latest_log else None),
         "body_fat": req.body_fat if req.body_fat is not None else getattr(latest_log, "body_fat", None),
         "inseam": req.inseam if req.inseam is not None else getattr(latest_log, "inseam", None),
         "arm_length_u": req.arm_length_u if req.arm_length_u is not None else getattr(latest_log, "arm_length_u", None),

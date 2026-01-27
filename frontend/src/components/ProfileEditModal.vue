@@ -8,7 +8,7 @@
 
       <div class="modal-body scrollable-y">
         <form @submit.prevent="saveChanges">
-          
+
           <h6 class="text-warning mb-3 border-bottom pb-2 border-secondary">기본 정보</h6>
           <div class="row g-3 mb-4">
             <div class="col-6">
@@ -52,7 +52,7 @@
           </div>
 
           <h6 class="text-danger mb-3 border-bottom pb-2 border-secondary">목표 설정</h6>
-          
+
           <div class="mb-3">
             <label class="form-label text-white-50 small">나의 각오 (목표)</label>
             <input type="text" class="form-control dark-input" v-model="form.exercise_goal" placeholder="예: 3대 500 달성">
@@ -63,25 +63,15 @@
             <div class="row g-2">
               <div class="col-6">
                 <div class="input-group">
-                  <input 
-                    type="number" 
-                    min="0" max="23" 
-                    class="form-control dark-input text-end" 
-                    v-model="duration.hours"
-                    placeholder="0"
-                  >
+                  <input type="number" min="0" max="23" class="form-control dark-input text-end"
+                    v-model="duration.hours" placeholder="0">
                   <span class="input-group-text bg-transparent border-secondary text-white-50">시간</span>
                 </div>
               </div>
               <div class="col-6">
                 <div class="input-group">
-                  <input 
-                    type="number" 
-                    min="0" max="59" 
-                    class="form-control dark-input text-end" 
-                    v-model="duration.minutes"
-                    placeholder="0"
-                  >
+                  <input type="number" min="0" max="59" class="form-control dark-input text-end"
+                    v-model="duration.minutes" placeholder="0">
                   <span class="input-group-text bg-transparent border-secondary text-white-50">분</span>
                 </div>
               </div>
@@ -138,12 +128,11 @@ onMounted(() => {
   if (props.currentProfile) {
     Object.assign(form, props.currentProfile);
 
-    // [로직 추가] "HH:MM:SS" 문자열을 분해해서 시간/분 입력창에 채워넣기
+    // "HH:MM:SS" 문자열을 분해해서 시간/분 입력창에 채워넣기
     if (props.currentProfile.exercise_goal_time) {
-      // 예: "01:30:00" -> ["01", "30", "00"]
       const [h, m] = props.currentProfile.exercise_goal_time.split(':');
-      duration.hours = parseInt(h);   
-      duration.minutes = parseInt(m); 
+      duration.hours = parseInt(h);
+      duration.minutes = parseInt(m);
     }
   }
 });
@@ -151,21 +140,21 @@ onMounted(() => {
 const saveChanges = async () => {
   const token = localStorage.getItem('accessToken');
 
-  // [로직 추가] 시간과 분을 합쳐서 "HH:MM:00" 포맷으로 변환 (백엔드 전송용)
+  // [수정됨] undefined 방지를 위해 기본값(|| 0) 처리 추가
   const h = String(duration.hours || 0).padStart(2, '0');
   const m = String(duration.minutes || 0).padStart(2, '0');
-  
+
   // 폼 데이터에 합친 시간 문자열 저장
   form.exercise_goal_time = `${h}:${m}:00`;
 
   try {
-    // 백엔드 POST 요청 (수정)
+    // 백엔드 POST 요청
     await axios.post(`${import.meta.env.VITE_API_BASE_URL}/users/me/profile`, form, {
       headers: { Authorization: `Bearer ${token}` }
     });
-    
+
     alert("성공적으로 수정되었습니다!");
-    emit('updated'); // 부모에게 데이터 갱신 요청
+    emit('updated'); // 부모 컴포넌트 데이터 갱신 요청
     emit('close');   // 모달 닫기
   } catch (error) {
     console.error(error);
@@ -176,21 +165,28 @@ const saveChanges = async () => {
 
 <style scoped>
 .modal-overlay {
-  position: fixed; top: 0; left: 0;
-  width: 100%; height: 100%;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   background: rgba(0, 0, 0, 0.7);
-  display: flex; justify-content: center; align-items: center;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   z-index: 1000;
 }
 
 .glass-panel {
   background: #2b2d42;
-  border: 1px solid rgba(255,255,255,0.1);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 20px;
-  width: 90%; max-width: 500px;
+  width: 90%;
+  max-width: 500px;
   max-height: 90vh;
-  display: flex; flex-direction: column;
-  box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
 }
 
 .scrollable-y {
@@ -199,22 +195,28 @@ const saveChanges = async () => {
 }
 
 /* 스크롤바 커스텀 */
-.scrollable-y::-webkit-scrollbar { width: 6px; }
-.scrollable-y::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
+.scrollable-y::-webkit-scrollbar {
+  width: 6px;
+}
+
+.scrollable-y::-webkit-scrollbar-thumb {
+  background: #555;
+  border-radius: 3px;
+}
 
 .dark-input {
-  background-color: rgba(0,0,0,0.3);
-  border: 1px solid rgba(255,255,255,0.1);
+  background-color: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   color: white;
 }
+
 .dark-input:focus {
-  background-color: rgba(0,0,0,0.5);
+  background-color: rgba(0, 0, 0, 0.5);
   border-color: #a1c4fd;
   color: white;
   box-shadow: none;
 }
 
-/* [추가] 입력창 옆 텍스트 스타일 */
 .input-group-text {
   border-color: rgba(255, 255, 255, 0.1);
   color: #ccc;
@@ -228,8 +230,16 @@ const saveChanges = async () => {
 .animate-scale-up {
   animation: scaleUp 0.3s ease-out;
 }
+
 @keyframes scaleUp {
-  from { transform: scale(0.9); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 </style>
