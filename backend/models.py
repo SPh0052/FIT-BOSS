@@ -1,7 +1,19 @@
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, Time, ForeignKey, BigInteger, Enum
+from sqlalchemy import (
+    Column,
+    Integer,
+    String,
+    Float,
+    Boolean,
+    DateTime,
+    Time,
+    ForeignKey,
+    BigInteger,
+    Enum,
+)
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from database import Base
+
 
 # ==========================================
 # 1. 사용자 (Users)
@@ -13,27 +25,34 @@ class User(Base):
 
     # 기본키 (PK): 자동 증가하는 고유 ID
     user_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
-    
+
     # 이메일: 로그인 ID로 사용되며 중복될 수 없음 (Unique)
     email = Column(String(100), unique=True, nullable=False)
-    
-    name = Column(String(50), nullable=True) # 구글 닉네임 저장용
+
+    name = Column(String(50), nullable=True)  # 구글 닉네임 저장용
     # 성별: 'M'(남성) 또는 'F'(여성)만 저장 가능 (Enum 타입)
     gender = Column(Enum("M", "F", name="gender_enum"), nullable=True)
-    
+
     # 신장(cm): BMI 및 운동 소모 칼로리 계산용
     height = Column(Float, nullable=True)
-    
+
     # 체중(kg): BMI 및 운동 소모 칼로리 계산용
     weight = Column(Float, nullable=True)
-    
-    # 회원가입 일시: 데이터 생성 시 현재 시간 자동 입력
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    
-    # 정보 수정 일시: 데이터 수정 시 현재 시간으로 자동 갱신 (onupdate 옵션)
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),nullable=True)
 
-    # [관계 설정] 
+    # 회원가입 일시: 데이터 생성 시 현재 시간 자동 입력
+    created_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    # 정보 수정 일시: 데이터 수정 시 현재 시간으로 자동 갱신 (onupdate 옵션)
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=True,
+    )
+
+    # [관계 설정]
     # User(1) : HealthLog(N) -> 한 명의 유저는 여러 개의 운동 기록을 가짐
     health_logs = relationship("HealthLog", back_populates="user")
     # User(1) : GameLog(N) -> 한 명의 유저는 여러 판의 게임 기록을 가짐
@@ -41,8 +60,8 @@ class User(Base):
 
     # [추가할 컬럼]
     # 1. 소셜 제공자 (kakao, google, naver)
-    provider = Column(String(20), nullable=False) 
-    
+    provider = Column(String(20), nullable=False)
+
     # 2. 소셜 고유 ID (카카오는 숫자, 구글은 긴 문자열이라 String 추천)
     social_id = Column(String(255), nullable=False)
 
@@ -56,7 +75,7 @@ class Sport(Base):
 
     # 기본키 (PK)
     sports_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
-    
+
     # 운동 명칭: 예) "Squat", "PushUp", "Plank" 등
     name = Column(String(20), nullable=False)
 
@@ -74,16 +93,16 @@ class Boss(Base):
 
     # 기본키 (PK)
     boss_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
-    
+
     # 보스 이름: 예) "Fire Dragon", "Golem"
     name = Column(String(50), nullable=False)
-    
+
     # 최대 체력: 유저가 입혀야 할 총 데미지 양
     max_hp = Column(Integer, nullable=False)
-    
+
     # 에셋 경로: 유니티(FE)에서 로드할 보스 3D 모델/이미지 파일 경로
     asset_path = Column(String(100), nullable=False)
-    
+
     # 제한 시간(초): 해당 보스를 잡기 위해 주어진 시간 (Time Attack)
     limit_time = Column(Integer, nullable=False)
 
@@ -102,42 +121,44 @@ class HealthLog(Base):
 
     # 기본키 (PK)
     body_log_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
-    
+
     # [외래키] 어떤 유저의 기록인지
     user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False)
     # [외래키] 어떤 운동을 수행했는지
     sports_id = Column(BigInteger, ForeignKey("sports.sports_id"), nullable=False)
-    
+
     # 기록 측정 일시
     recorded_at = Column(DateTime(timezone=True), server_default=func.now())
-    
+
     # 세트 수: ★ DB 컬럼명은 'set'이지만 파이썬 예약어 충돌 방지를 위해 'set_count'로 사용
-    set_count = Column("set", Integer, nullable=False) 
-    
+    set_count = Column("set", Integer, nullable=False)
+
     # 총 수행 횟수 (Reps): 예) 스쿼트 50회
     count = Column(Integer, nullable=False)
-    
+
     # 목표 달성률(%): (실제 수행 / 목표) * 100
     plan_achieved = Column(Float, nullable=False, default=0.0)
-    
+
     # 운동 목표(텍스트): 예) "오늘 하체 조지기"
     exercise_goal = Column(String(255), nullable=True)
-    
+
     # 목표 운동 시간: 예) 01:30:00 (1시간 30분)
     exercise_goal_time = Column(Time, nullable=True)
-    
+
     # --- [상세 신체 정보 / 인바디 데이터] ---
-    skeletal_muscle = Column(Float, nullable=True) # 골격근량 (kg)
-    body_fat = Column(Float, nullable=True)        # 체지방률 (%)
-    inseam = Column(Float, nullable=True)          # 인심(다리 길이) - 자전거 피팅 등에 활용 가능
-    arm_length_u = Column(Float, nullable=True)    # 상박 길이 (어깨~팔꿈치)
-    arm_length_l = Column(Float, nullable=True)    # 하박 길이 (팔꿈치~손목)
-    has_disease = Column(Boolean, nullable=True)   # 기저 질환 여부 (운동 강도 추천용)
+    skeletal_muscle = Column(Float, nullable=True)  # 골격근량 (kg)
+    body_fat = Column(Float, nullable=True)  # 체지방률 (%)
+    inseam = Column(
+        Float, nullable=True
+    )  # 인심(다리 길이) - 자전거 피팅 등에 활용 가능
+    arm_length_u = Column(Float, nullable=True)  # 상박 길이 (어깨~팔꿈치)
+    arm_length_l = Column(Float, nullable=True)  # 하박 길이 (팔꿈치~손목)
+    has_disease = Column(Boolean, nullable=True)  # 기저 질환 여부 (운동 강도 추천용)
 
     # [관계 설정]
     user = relationship("User", back_populates="health_logs")
     sport = relationship("Sport", back_populates="health_logs")
-    
+
     # HealthLog(1) : GameLog(1) -> 이 운동 기록 하나가 게임 한 판의 결과로 이어짐
     game_log = relationship("GameLog", back_populates="health_log", uselist=False)
 
@@ -150,41 +171,25 @@ class HealthLog(Base):
 class GameLog(Base):
     __tablename__ = "game_logs"
 
-    # 기본키 (PK)
     log_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
-    
-    # [외래키] 플레이한 유저
     user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False)
-    # [외래키] 상대한 보스
     boss_id = Column(BigInteger, ForeignKey("bosses.boss_id"), nullable=False)
-    # [외래키] 이 게임의 기반이 된 운동 기록 ID
-    body_log_id = Column(BigInteger, ForeignKey("health_logs.body_log_id"), nullable=False)
+
     
-    # 평균 자세 정확도: 0.0 ~ 100.0 (AI 분석 결과)
+    body_log_id = Column(
+        BigInteger, ForeignKey("health_logs.body_log_id"), nullable=True
+    )
+
     avg_accuracy = Column(Float, default=0.0)
-    
-    # 평균 근전도(EMG) 값: 근육 활성도 센서 데이터의 평균값
     avg_emg_value = Column(Integer, default=0, nullable=False)
-    
-    # 소모 칼로리 (kcal): 운동량 기반 추정치
     burned_calories = Column(Float, default=0.0)
-    
-    # 총 데미지: 보스에게 입힌 데미지 총합 (운동 횟수/정확도 비례)
     total_damage = Column(Integer, nullable=True)
-    
-    # 클리어 여부: True(성공), False(실패/도중포기)
     is_clear = Column(Boolean, default=False)
-    
-    # 플레이 타임(초): 게임 진행 시간
-    play_time = Column(Integer, default=0) 
-    
-    # 게임 점수: 랭킹 산정용 점수
+    play_time = Column(Integer, default=0)
     score = Column(Integer, default=0)
-    
-    # 게임 플레이 일시
     played_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    # [관계 설정]
     user = relationship("User", back_populates="game_logs")
     boss = relationship("Boss", back_populates="game_logs")
-    health_log = relationship("HealthLog", back_populates="game_log")
+    # health_log 관계 정의 시 uselist=False 등으로 1:1 설정 
+    health_log = relationship("HealthLog", back_populates="game_log", uselist=False)
