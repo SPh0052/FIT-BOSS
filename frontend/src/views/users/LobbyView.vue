@@ -6,10 +6,10 @@
           ⚡ FIT-BOSS
         </a>
         <div class="d-flex align-items-center gap-3">
-          <!-- <div class="user-badge text-white px-3 py-1 rounded-pill bg-opacity-25 bg-black border border-light border-opacity-25">
+          <div class="user-badge text-white px-3 py-1 rounded-pill bg-opacity-25 bg-black border border-light border-opacity-25">
             <span class="me-2">👤</span>
             <span class="fw-bold">{{ userName }}</span> 님
-          </div> -->
+          </div>
           <button @click="handleLogout" class="btn btn-sm btn-outline-light rounded-pill px-3">
             로그아웃
           </button>
@@ -26,7 +26,7 @@
               <div class="avatar-circle mb-4 mx-auto">
                 <img src="https://api.dicebear.com/7.x/adventurer/svg?seed=Felix" alt="Avatar" width="120">
               </div>
-              <h2 class="fw-bold mb-1">LV. 1 Beginner</h2>
+              <h2 class="fw-bold mb-1">{{ userName }}</h2> 
               <p class="text-white-50 mb-4">오늘도 몬스터를 물리치러 가볼까요?</p>
               
               <div class="row g-2">
@@ -73,11 +73,11 @@
             </div>
 
             <div class="col-md-6">
-              <div class="card game-mode-card history-mode text-white border-0 shadow">
+              <div class="card game-mode-card history-mode text-white border-0 shadow" @click="goToMyPage">
                 <div class="card-body p-4">
                   <div class="fs-1 mb-2">📊</div>
-                  <h4 class="fw-bold">My Log</h4>
-                  <p class="small opacity-75 mb-0">지난 운동 기록 보기</p>
+                  <h4 class="fw-bold">My Log / Status</h4>
+                  <p class="small opacity-75 mb-0">내 정보 및 기록 보기</p>
                 </div>
               </div>
             </div>
@@ -92,25 +92,12 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-// import axios from 'axios'; // 나중에 사용자 정보 조회 API 연동 시 사용
+import axios from 'axios'; 
 
 const router = useRouter();
-const userName = ref('Player'); // 기본값
+const userName = ref('Player'); // 기본값 설정
 
-onMounted(() => {
-  // 1. 토큰 체크 (로그인 안했으면 튕겨내기)
-  const token = localStorage.getItem('accessToken');
-  if (!token) {
-    alert("로그인이 필요합니다.");
-    router.replace('/');
-    return;
-  }
-
-  // 2. (임시) 로컬 스토리지 등에 저장된 이름이 있다면 가져오기
-  // 실제로는 여기서 GET /api/v1/user/info 등을 호출해야 함
-  // userName.value = '김싸피'; 
-});
-
+// [기능 1] 로그아웃
 const handleLogout = () => {
   if(confirm("정말 로그아웃 하시겠습니까?")) {
     localStorage.removeItem('accessToken');
@@ -119,10 +106,39 @@ const handleLogout = () => {
   }
 };
 
+// [기능 2] 게임 시작 (유니티 연결 등)
 const startGame = () => {
   alert("⚔️ 유니티(Unity) 게임 클라이언트를 실행하거나 연결할 페이지로 이동합니다!");
-  // router.push('/game'); // 나중에 게임 페이지로 이동
+  // router.push('/game'); 
 };
+
+// [기능 3] 마이페이지 이동
+const goToMyPage = () => {
+  router.push('/mypage');
+};
+
+// [기능 4] 화면 로드 시 초기화 (토큰 체크 및 유저 정보 조회)
+onMounted(async () => {
+  // 1. 토큰 체크
+  const token = localStorage.getItem('accessToken');
+  if (!token) {
+    alert("로그인이 필요합니다.");
+    router.replace('/');
+    return;
+  }
+
+  // 2. 유저 정보(이름) 가져오기
+  try {
+    const res = await axios.get(`${import.meta.env.VITE_API_BASE_URL}/users/me/profile`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    // 백엔드에서 받은 user_name으로 업데이트
+    userName.value = res.data.user_name || 'Player';
+  } catch (e) {
+    console.error("유저 정보 로드 실패", e);
+    // 토큰 만료 등의 경우 처리가 필요할 수 있음
+  }
+});
 </script>
 
 <style scoped>
