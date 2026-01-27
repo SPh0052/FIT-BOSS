@@ -120,3 +120,35 @@ class SensorDataRes(BaseModel):
     message: str
     processed_emg: int # 필터링되거나 가공된 EMG 값
     is_activated: bool # 근육 활성화 여부 (임계값 넘었는지)
+
+# [Request] 게임 시작 요청
+class GameStartReq(BaseModel):
+    user_id: int
+    boss_id: int
+    sports_id: int  # 이번 판에 수행할 운동 종목 (스쿼트 등)
+
+# [Sub-Schema] 유저 신체 보정 데이터 (AI 전송용)
+class UserCalibrationData(BaseModel):
+    height: Optional[float] = None
+    weight: Optional[float] = None
+    inseam: Optional[float] = None
+    arm_length_u: Optional[float] = None
+    arm_length_l: Optional[float] = None
+
+# [Sub-Schema] 보스 정보
+class BossInfoDTO(BaseModel):
+    boss_id: int
+    name: str
+    max_hp: int
+    limit_time: int
+    asset_path: str
+
+# [Response] 게임 시작 응답
+class GameStartRes(BaseModel):
+    session_id: int          # 생성된 game_log_id
+    boss_info: BossInfoDTO
+    user_calibration: UserCalibrationData
+    message: str = "Game session started successfully"
+
+    class Config:
+        from_attributes = True

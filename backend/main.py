@@ -5,12 +5,11 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
-from routers import sensor_router
+from routers import user_router,sensor_router,game_router
 # [중요 1] 라우터 가져오기
 # 1. 기존 로그인 로직 (router.py 파일)
 from router import router as auth_router
 # 2. [NEW] 새로 만든 유저/마이페이지 로직 (routers/user_router.py 파일)
-from routers import user_router
 
 # .env 파일 로드
 load_dotenv()
@@ -24,7 +23,9 @@ app = FastAPI(
     docs_url="/api/v1/docs",       
     openapi_url="/api/v1/openapi.json" 
 )
+
 app.include_router(sensor_router.router)
+app.include_router(game_router.router)
 # [중요 2] CORS 설정 (프론트엔드 통신 허용)
 origins = [
     "http://localhost:5173",      # Vue 로컬 (npm run dev)
