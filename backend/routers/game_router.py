@@ -6,7 +6,7 @@ from schemas.game_schemas import GameEndReq, GameEndRes, GameStartReq, GameStart
 from services.game_service import game_service
 
 router = APIRouter(
-    prefix="/game",
+    prefix="/api/v1/game",
     tags=["Game Session"]
 )
 
