@@ -57,6 +57,7 @@ class ExerciseStatsDTO(BaseModel):
 
 # [Request] 게임 종료 요청
 class GameEndReq(BaseModel):
+    log_id: int             # 게임 세션 ID (game_log_id)
     session_id: int         # 게임 시작 시 발급받은 log_id
     user_id: int
     boss_id: int

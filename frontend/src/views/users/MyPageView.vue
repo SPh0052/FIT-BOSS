@@ -34,13 +34,13 @@
               <div class="col-md-6">
                 <div class="stat-item">
                   <small>Height</small>
-                  <div class="value">{{ profile.height }} <span class="unit">cm</span></div>
+                  <div class="value">{{ profile.height || '-' }} <span class="unit">cm</span></div>
                 </div>
               </div>
               <div class="col-md-6">
                 <div class="stat-item">
                   <small>Weight</small>
-                  <div class="value">{{ profile.weight }} <span class="unit">kg</span></div>
+                  <div class="value">{{ profile.weight || '-' }} <span class="unit">kg</span></div>
                 </div>
               </div>
             </div>
@@ -80,7 +80,9 @@
                   ⏱️ {{ formatDuration(profile.exercise_goal_time) }}
                 </span>
               </div>
-              <p class="mb-0 text-white fs-5">" {{ profile.exercise_goal || '목표를 설정해주세요!' }} "</p>
+              <p class="mb-0 text-white fs-5">
+                " {{ profile.exercise_goal || '목표를 설정해주세요!' }} "
+              </p>
             </div>
             
             <div class="text-end mt-2">
@@ -104,8 +106,7 @@
 import { ref, onMounted } from 'vue';
 import axios from 'axios';
 import { useRouter } from 'vue-router';
-// 경로 주의: components 폴더 위치에 맞게 수정하세요 (../ 또는 ../../)
-import ProfileEditModal from '../../components/ProfileEditModal.vue';
+import ProfileEditModal from '../../components/ProfileEditModal.vue'; // 경로 확인 필요
 
 const router = useRouter();
 const profile = ref({});
@@ -123,27 +124,34 @@ const fetchProfile = async () => {
     const res = await axios.get(`${import.meta.env.VITE_API_BASE_URL}/users/me/profile`, {
       headers: { Authorization: `Bearer ${token}` }
     });
+    // 백엔드에서 받은 { exercise_goal, exercise_goal_time, ... } 데이터가 매핑됨
     profile.value = res.data;
   } catch (err) {
     console.error("프로필 로드 실패", err);
-    // 401 Unauthorized 등의 경우 로그아웃 처리 추가 가능
   }
 };
 
-// [Helper] 날짜 포맷팅 (YYYY. M. D.)
+// [Helper] 날짜 포맷팅
 const formatDate = (dateString) => {
   if (!dateString) return '기록 없음';
   return new Date(dateString).toLocaleDateString();
 };
 
-// [Helper] 시간 포맷팅 ("01:30:00" -> "1시간 30분")
+// [Helper] 시간 포맷팅 ("HH:MM" -> "X시간 Y분")
 const formatDuration = (timeString) => {
+  // 1. 값이 없거나 null인 경우
   if (!timeString) return '미설정';
   
-  // 백엔드에서 오는 포맷 "HH:MM:SS" 파싱
-  const [h, m] = timeString.split(':');
-  const hours = parseInt(h);
-  const minutes = parseInt(m);
+  // 2. 문자열로 확실히 변환 (안전장치)
+  const str = String(timeString);
+
+  // 3. 콜론(:)이 포함된 시간 포맷인지 확인
+  if (!str.includes(':')) return str; // 콜론이 없으면 그냥 텍스트로 출력
+
+  // 4. 시간/분 파싱
+  const parts = str.split(':');
+  const hours = parseInt(parts[0]) || 0;
+  const minutes = parseInt(parts[1]) || 0;
 
   if (hours > 0 && minutes > 0) {
     return `${hours}시간 ${minutes}분`;
@@ -152,7 +160,7 @@ const formatDuration = (timeString) => {
   } else if (minutes > 0) {
     return `${minutes}분`;
   } else {
-    return '0분';
+    return '0분'; // 00:00 인 경우
   }
 };
 
@@ -162,6 +170,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* 기존 스타일 유지 */
 .mypage-container {
   min-height: 100vh;
   background: linear-gradient(135deg, #232526 0%, #414345 100%);

@@ -63,25 +63,24 @@ class UserProfileUpdate(BaseModel):
 
 
 # [요청] 신체 정보 수정 시 받을 데이터
+# [수정] 프론트에서 보내지 않아도 에러가 나지 않도록 Optional 처리
 class ProfileUpdateReq(BaseModel):
-    # --- 1. User 테이블 업데이트용 ---
-    # 키와 몸무게는 User 테이블에 있으므로 여기서 받아서 User를 업데이트합니다.
+    # 필수 혹은 선택 (프론트 로직에 따라 다름, 여기선 선택으로 둠)
+    gender: Optional[Literal["M", "F"]] = None
     height: Optional[float] = None
     weight: Optional[float] = None
-
-    # --- 2. HealthLog 테이블 INSERT용 (AI 보정용) ---
-    # 사용자가 입력하지 않은 값은 이전 기록을 계승하거나 Null로 처리합니다.
+    
+    # [추가] 서비스 로직에서 참조하는 필드들 (반드시 있어야 함!)
     skeletal_muscle: Optional[float] = None
     body_fat: Optional[float] = None
     inseam: Optional[float] = None
     arm_length_u: Optional[float] = None
     arm_length_l: Optional[float] = None
-    
-    # --- 3. 목표 및 질환 ---
-    exercise_goal: Optional[str] = None
-    exercise_goal_time: Optional[time] = None # "01:30:00" 형태
     has_disease: Optional[bool] = None
-
+    
+    # 운동 목표 등
+    exercise_goal: Optional[str] = None
+    exercise_goal_time: Optional[str] = None
 # [응답] 마이페이지 진입 시 보여줄 데이터
 class ProfileRes(ProfileUpdateReq):
     user_id: int
