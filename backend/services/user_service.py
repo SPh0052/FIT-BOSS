@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import select, desc
-from models import HealthLog, User
-from schemas import ProfileUpdateReq
+from db.models import HealthLog, User
+from schemas.account_schemas import ProfileUpdateReq
 import datetime
 
 # [설정] DB 'sports' 테이블에 반드시 존재하는 '신체 측정'용 ID

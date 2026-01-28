@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from routers import user_router,sensor_router,game_router
 # [중요 1] 라우터 가져오기
 # 1. 기존 로그인 로직 (router.py 파일)
-from router import router as auth_router
+from routers.account_router import router as auth_router
 # 2. [NEW] 새로 만든 유저/마이페이지 로직 (routers/user_router.py 파일)
 
 # .env 파일 로드
@@ -23,8 +23,9 @@ app = FastAPI(
     docs_url="/api/v1/docs",       
     openapi_url="/api/v1/openapi.json" 
 )
-
+# 센서 라우터 임포트
 app.include_router(sensor_router.router)
+# 게임 라우터 임포트
 app.include_router(game_router.router)
 # [중요 2] CORS 설정 (프론트엔드 통신 허용)
 origins = [

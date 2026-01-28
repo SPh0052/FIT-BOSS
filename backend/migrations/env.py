@@ -15,7 +15,7 @@ sys.path.append(os.getcwd())
 # [2] 우리가 만든 models와 config를 가져옵니다.
 from database import Base
 from config import settings  # .env 정보를 가진 설정
-import models
+import backend.db.models as models
 # Alembic 설정 객체
 config = context.config
 

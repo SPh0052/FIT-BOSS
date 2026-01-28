@@ -1,14 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from database import get_db
-from schemas import ProfileUpdateReq, ProfileRes
+from db.database import get_db
+from schemas.account_schemas import ProfileUpdateReq, ProfileRes
 import services.user_service as user_service
 
 # [필수 수정] 프로젝트 구조에 맞춰 get_current_user와 User 모델을 임포트하세요.
 # 만약 get_current_user가 router.py에 있다면: from router import get_current_user
 # 만약 auth.py에 따로 뺐다면: from auth import get_current_user
-from router import get_current_user  
-from models import User 
+from routers.account_router import get_current_user  
+from db.models import User 
 
 router = APIRouter(prefix="/api/v1/users", tags=["User"])
 

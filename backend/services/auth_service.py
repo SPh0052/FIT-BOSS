@@ -1,6 +1,6 @@
 # auth_service.py
 import requests
-from config import settings  # 설정 파일에서 환경변수 로드
+from db.config import settings  # 설정 파일에서 환경변수 로드
 
 def get_google_access_token(code: str):
     url = "https://oauth2.googleapis.com/token"

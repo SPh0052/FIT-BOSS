@@ -1,6 +1,6 @@
 # services/sensor_service.py
 
-from schemas import SensorDataReq, SensorDataRes
+from schemas.sensor_schemas import SensorDataReq, SensorDataRes
 from fastapi import HTTPException
 
 # [설정] 근육 활성화로 판단할 임계값
