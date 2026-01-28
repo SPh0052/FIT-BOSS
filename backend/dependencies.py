@@ -4,9 +4,9 @@ from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
 from sqlalchemy.orm import Session
 
-from database import get_db
-from config import settings
-from models import User
+from db.database import get_db
+from db.config import settings
+from db.models import User
 
 # 토큰을 헤더에서 꺼내오는 도구 (Url은 형식적인 것)
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/v1/auth/google")

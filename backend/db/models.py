@@ -12,7 +12,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from database import Base
+from .database import Base
 
 
 # ==========================================
@@ -57,7 +57,8 @@ class User(Base):
     health_logs = relationship("HealthLog", back_populates="user")
     # User(1) : GameLog(N) -> 한 명의 유저는 여러 판의 게임 기록을 가짐
     game_logs = relationship("GameLog", back_populates="user")
-
+# [추가된 관계] 신체 기록 (1:N)
+    body_logs = relationship("BodyLog", back_populates="user")
     # [추가할 컬럼]
     # 1. 소셜 제공자 (kakao, google, naver)
     provider = Column(String(20), nullable=False)
@@ -65,7 +66,8 @@ class User(Base):
     # 2. 소셜 고유 ID (카카오는 숫자, 구글은 긴 문자열이라 String 추천)
     social_id = Column(String(255), nullable=False)
 
-
+    exercise_goal = Column(String(255), nullable=True) 
+    exercise_goal_time = Column(String(50), nullable=True)
 # ==========================================
 # 2. 운동 종목 (Sports)
 # - 수행 가능한 운동 종류(스쿼트, 푸쉬업 등)를 관리하는 기준 정보 테이블
@@ -109,59 +111,67 @@ class Boss(Base):
     # [관계 설정]
     # Boss(1) : GameLog(N) -> 하나의 보스는 여러 게임 판에 등장함
     game_logs = relationship("GameLog", back_populates="boss")
+    # [추가] 이 보스를 잡으려면 무슨 운동을 해야 하는가?
+    sports_id = Column(Integer, ForeignKey("sports.sports_id"), nullable=False)
+
+    # (선택) 관계 설정: 보스 정보를 조회할 때 운동 정보도 알 수 있게 함
+    sport = relationship("Sport")
+
+# ==========================================
+# 신체 기록 (Body Logs)
+# - 키, 몸무게, 인바디(골격근, 체지방), 신체 사이즈 등
+# - 게임 횟수와 무관하게 유저가 측정한 이력(History)을 관리
+# ==========================================
+class BodyLog(Base):
+    __tablename__ = "body_logs"
+
+    # [핵심] primary_key=True가 반드시 있어야 합니다.
+    body_log_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
+    
+    user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False)
+    recorded_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    height = Column(Float, nullable=True)
+    weight = Column(Float, nullable=True)
+    skeletal_muscle = Column(Float, nullable=True)
+    body_fat = Column(Float, nullable=True)
+    inseam = Column(Float, nullable=True)
+    arm_length_u = Column(Float, nullable=True)
+    arm_length_l = Column(Float, nullable=True)
+    has_disease = Column(Boolean, nullable=True)
+
+    user = relationship("User", back_populates="body_logs")
 
 
 # ==========================================
-# 4. 운동 기록 (Health Logs)
-# - 유저가 실제 수행한 운동 데이터(세트, 횟수)와 신체 측정 정보를 저장
-# - 게임 결과와도 1:1로 매핑되어 "어떤 운동을 해서 게임을 깼는지" 추적 가능
+# [수정] 운동 기록 (Health Logs -> 사실상 Workout Logs)
+# - 게임 한 판(혹은 운동 1세트)의 수행 결과만 저장
+# - 신체 정보 컬럼을 제거하여 데이터 관리 효율화
 # ==========================================
 class HealthLog(Base):
     __tablename__ = "health_logs"
 
-    # 기본키 (PK)
-    body_log_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
+    # [에러 원인 추정] 이 부분이 누락되었거나 primary_key=True가 없어서 에러가 난 것입니다.
+    # 기존 body_log_id 대신 health_log_id를 PK로 사용합니다.
+    health_log_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
 
-    # [외래키] 어떤 유저의 기록인지
     user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False)
-    # [외래키] 어떤 운동을 수행했는지
     sports_id = Column(BigInteger, ForeignKey("sports.sports_id"), nullable=False)
-
-    # 기록 측정 일시
+    
     recorded_at = Column(DateTime(timezone=True), server_default=func.now())
-
-    # 세트 수: ★ DB 컬럼명은 'set'이지만 파이썬 예약어 충돌 방지를 위해 'set_count'로 사용
-    set_count = Column("set", Integer, nullable=False)
-
-    # 총 수행 횟수 (Reps): 예) 스쿼트 50회
+    
+    # 'set'은 예약어이므로 컬럼명만 "set"으로 지정하고 변수명은 set_count로 씁니다.
+    set_count = Column("set", Integer, nullable=False, default=1)
+    
     count = Column(Integer, nullable=False)
-
-    # 목표 달성률(%): (실제 수행 / 목표) * 100
     plan_achieved = Column(Float, nullable=False, default=0.0)
-
-    # 운동 목표(텍스트): 예) "오늘 하체 조지기"
     exercise_goal = Column(String(255), nullable=True)
-
-    # 목표 운동 시간: 예) 01:30:00 (1시간 30분)
     exercise_goal_time = Column(Time, nullable=True)
 
-    # --- [상세 신체 정보 / 인바디 데이터] ---
-    skeletal_muscle = Column(Float, nullable=True)  # 골격근량 (kg)
-    body_fat = Column(Float, nullable=True)  # 체지방률 (%)
-    inseam = Column(
-        Float, nullable=True
-    )  # 인심(다리 길이) - 자전거 피팅 등에 활용 가능
-    arm_length_u = Column(Float, nullable=True)  # 상박 길이 (어깨~팔꿈치)
-    arm_length_l = Column(Float, nullable=True)  # 하박 길이 (팔꿈치~손목)
-    has_disease = Column(Boolean, nullable=True)  # 기저 질환 여부 (운동 강도 추천용)
-
-    # [관계 설정]
+    # 관계 설정
     user = relationship("User", back_populates="health_logs")
     sport = relationship("Sport", back_populates="health_logs")
-
-    # HealthLog(1) : GameLog(1) -> 이 운동 기록 하나가 게임 한 판의 결과로 이어짐
     game_log = relationship("GameLog", back_populates="health_log", uselist=False)
-
 
 # ==========================================
 # 5. 게임 로그 (Game Logs)
@@ -171,25 +181,35 @@ class HealthLog(Base):
 class GameLog(Base):
     __tablename__ = "game_logs"
 
-    log_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
-    user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False)
-    boss_id = Column(BigInteger, ForeignKey("bosses.boss_id"), nullable=False)
+    # 1. 기본키 (PK)
+    log_id: int = Column(BigInteger, primary_key=True, index=True, autoincrement=True) # type: ignore
 
+    # 2. 외래키 (FK) - 유저 및 보스
+    user_id: int = Column(BigInteger, ForeignKey("users.user_id"), nullable=False) # type: ignore
+    boss_id: int = Column(BigInteger, ForeignKey("bosses.boss_id"), nullable=False) # type: ignore
+
+    # 3. [핵심 수정] 운동 기록 연결 (FK)
+    # 기존 body_log_id는 삭제하고, health_logs 테이블의 새 PK인 health_log_id를 바라봅니다.
+    health_log_id: int = Column(BigInteger, ForeignKey("health_logs.health_log_id"), nullable=True) # type: ignore
+
+    # 4. 게임 데이터 컬럼 (Type Hinting + ignore 적용)
+    avg_accuracy: float = Column(Float, default=0.0) # type: ignore
+    avg_emg_value: int = Column(Integer, default=0, nullable=False) # type: ignore
+    burned_calories: float = Column(Float, default=0.0) # type: ignore
     
-    body_log_id = Column(
-        BigInteger, ForeignKey("health_logs.body_log_id"), nullable=True
-    )
+    # nullable=True인 필드는 Optional[int]로 봐도 되지만, 편의상 int로 힌팅
+    total_damage: int = Column(Integer, nullable=True) # type: ignore
+    
+    is_clear: bool = Column(Boolean, default=False) # type: ignore
+    play_time: int = Column(Integer, default=0) # type: ignore
+    score: int = Column(Integer, default=0) # type: ignore
 
-    avg_accuracy = Column(Float, default=0.0)
-    avg_emg_value = Column(Integer, default=0, nullable=False)
-    burned_calories = Column(Float, default=0.0)
-    total_damage = Column(Integer, nullable=True)
-    is_clear = Column(Boolean, default=False)
-    play_time = Column(Integer, default=0)
-    score = Column(Integer, default=0)
+    # 5. 시간 기록
     played_at = Column(DateTime(timezone=True), server_default=func.now())
 
+    # 6. 관계 설정 (Relationships)
     user = relationship("User", back_populates="game_logs")
     boss = relationship("Boss", back_populates="game_logs")
-    # health_log 관계 정의 시 uselist=False 등으로 1:1 설정 
+    
+    # HealthLog와 1:1 관계 (uselist=False)
     health_log = relationship("HealthLog", back_populates="game_log", uselist=False)

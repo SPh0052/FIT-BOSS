@@ -1,13 +1,12 @@
 # backend/router.py
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from datetime import datetime
 
-from database import get_db
-from models import User
-import schemas
-import auth_service
-import jwt_module
+from db.database import get_db
+from db.models import User
+import schemas.account_schemas as schemas
+import services.auth_service as auth_service
+import account.security as security
 from dependencies import get_current_user
 router = APIRouter()
 
@@ -45,8 +44,8 @@ def google_login(req: schemas.GoogleLoginRequest, db: Session = Depends(get_db))
             target_user = new_user
         
         # 4. 토큰 발급
-        access_token_jwt = jwt_module.create_access_token(user_id=target_user.user_id) # type: ignore
-        refresh_token_jwt = jwt_module.create_refresh_token(user_id=target_user.user_id)# type: ignore
+        access_token_jwt = security.create_access_token(user_id=target_user.user_id) # type: ignore
+        refresh_token_jwt = security.create_refresh_token(user_id=target_user.user_id)# type: ignore
         
         # 5. [중요] 신체 정보 입력 필요 여부 판단
         # 키나 몸무게가 없으면 -> True (프론트에서 온보딩 페이지로 이동시켜야 함)
@@ -88,8 +87,8 @@ def update_profile(
         
         # (주의) TokenResponse 형식을 맞추려면 토큰을 다시 만들어줘야 하므로,
         # 편의상 아래처럼 새로 발급해주는 게 프론트 입장에서 편할 수 있습니다.
-        access_token = jwt_module.create_access_token(current_user.user_id) #type:ignore
-        refresh_token = jwt_module.create_refresh_token(current_user.user_id) #type:ignore
+        access_token = security.create_access_token(current_user.user_id) #type:ignore
+        refresh_token = security.create_refresh_token(current_user.user_id) #type:ignore
 
         return {
             "access_token": access_token,

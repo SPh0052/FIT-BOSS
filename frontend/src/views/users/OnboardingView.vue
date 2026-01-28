@@ -1,4 +1,3 @@
-<!-- OnboardingView.vue -->
 <template>
   <div class="onboarding-page d-flex align-items-center justify-content-center">
     <div class="card game-card shadow-lg p-4 animate-pop-in">
@@ -8,15 +7,11 @@
         <h2 class="card-title fw-bold mb-2">환영합니다, 미래의 챔피언!</h2>
         <p class="text-muted mb-4">당신의 피트니스 모험을 시작해볼까요?</p>
 
-        <!-- <div class="form-group mb-3 text-start">
-          <label class="form-label fw-bold small text-uppercase">히어로 닉네임</label>
-          <input type="text" class="form-control game-input" placeholder="이름을 입력해주세요" v-model="profile.name">
-        </div> -->
-
         <div class="row g-3 mb-4">
           <div class="col-12 text-start">
             <label class="form-label fw-bold small text-uppercase">성별</label>
-            <select class="form-select game-input" v-model="profile.gender">
+            <select class="form-select game-input" v-model="profile.gender" :class="{'text-muted': !profile.gender}">
+               <option :value="null" disabled>성별을 선택해주세요</option>
                <option value="M">남성</option>
                <option value="F">여성</option>
             </select>
@@ -24,12 +19,12 @@
 
           <div class="col-6 text-start">
             <label class="form-label fw-bold small text-uppercase">신장 (cm)</label>
-            <input type="number" class="form-control game-input" placeholder="175" v-model="profile.height">
+            <input type="number" class="form-control game-input" placeholder="키 (cm)" v-model="profile.height">
           </div>
 
           <div class="col-6 text-start">
             <label class="form-label fw-bold small text-uppercase">체중 (kg)</label>
-            <input type="number" class="form-control game-input" placeholder="70" v-model="profile.weight">
+            <input type="number" class="form-control game-input" placeholder="몸무게 (kg)" v-model="profile.weight">
           </div>
         </div>
 
@@ -48,14 +43,19 @@ import axios from 'axios';
 
 const router = useRouter();
 const profile = reactive({
-  name: '', // (참고: 현재 백엔드 로직상 이름 업데이트가 포함 안 되어 있다면 무시될 수 있음)
-  gender: 'M',
+  name: '', 
+  gender: null, // 초기값을 null로 설정하여 선택을 강제함
   height: null,
   weight: null
 });
 
 const submitProfile = async () => {
-  // 간단한 유효성 검사 (빈 값 방지)
+  // 유효성 검사: 성별, 키, 몸무게 중 하나라도 비어있으면 경고
+  if (!profile.gender) {
+    alert("성별을 선택해주세요!");
+    return;
+  }
+  
   if (!profile.height || !profile.weight) {
     alert("신장과 체중을 모두 입력해주세요!");
     return;
@@ -115,6 +115,12 @@ const submitProfile = async () => {
   border-color: #a1c4fd;
   box-shadow: 0 0 0 4px rgba(161, 196, 253, 0.3);
   outline: none;
+}
+
+/* placeholder 색상 스타일링 (선택 사항) */
+.game-input::placeholder {
+    color: #9ca3af;
+    font-size: 0.9rem;
 }
 
 .game-btn {
