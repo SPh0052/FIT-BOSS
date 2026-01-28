@@ -172,21 +172,34 @@ class GameLog(Base):
     __tablename__ = "game_logs"
 
     log_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
+    
+    # [기존에 해결한 부분]
     user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False)
     boss_id = Column(BigInteger, ForeignKey("bosses.boss_id"), nullable=False)
+    body_log_id: int = Column(BigInteger, ForeignKey("health_logs.body_log_id"), nullable=True) # type: ignore
 
+    # [★ 여기를 수정하세요 ★] 
+    # 빨간 줄이 뜨는 모든 필드에 타입 힌트(: type)와 # type: ignore를 추가합니다.
+
+    # 1. Float 필드 -> : float
+    avg_accuracy: float = Column(Float, default=0.0) # type: ignore
     
-    body_log_id = Column(
-        BigInteger, ForeignKey("health_logs.body_log_id"), nullable=True
-    )
-
-    avg_accuracy = Column(Float, default=0.0)
-    avg_emg_value = Column(Integer, default=0, nullable=False)
-    burned_calories = Column(Float, default=0.0)
-    total_damage = Column(Integer, nullable=True)
-    is_clear = Column(Boolean, default=False)
-    play_time = Column(Integer, default=0)
-    score = Column(Integer, default=0)
+    # 2. Integer 필드 -> : int
+    avg_emg_value: int = Column(Integer, default=0, nullable=False) # type: ignore
+    
+    # 3. Float 필드 -> : float
+    burned_calories: float = Column(Float, default=0.0) # type: ignore
+    
+    # 4. Nullable Integer -> : Optional[int] 또는 그냥 : int (Pylance 허용범위 내)
+    total_damage: int = Column(Integer, nullable=True) # type: ignore
+    
+    # 5. Boolean 필드 -> : bool
+    is_clear: bool = Column(Boolean, default=False) # type: ignore
+    
+    # 6. Integer 필드 -> : int
+    play_time: int = Column(Integer, default=0) # type: ignore
+    score: int = Column(Integer, default=0) # type: ignore
+    
     played_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", back_populates="game_logs")

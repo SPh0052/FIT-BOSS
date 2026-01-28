@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session
+from schemas.game_schemas import GameEndReq
 from db.models import Boss, HealthLog
 from db.models import GameLog
 from db.models import User  
@@ -47,9 +48,20 @@ class GameRepository:
         return new_health
 
     # [추가] 게임 기록 업데이트 (결과 저장)
-    def update_game_result(self, db: Session, game_log: GameLog, body_log_id: int, req_data) -> GameLog:
-        # req_data는 GameEndReq 객체 혹은 딕셔너리
-        game_log.body_log_id = body_log_id # type: ignore
+    def update_game_result(self, db: Session, game_log: GameLog, body_log_id: int, req_data: GameEndReq) -> GameLog:
+        """
+        게임 결과 업데이트
+        - body_log_id: int 타입을 명시하여 타입 안정성 확보
+        """
+        
+        # [설명] SQLAlchemy에서 Column으로 정의된 필드는 
+        # 인스턴스화 되었을 때 해당 파이썬 타입(int 등)으로 동작합니다.
+        # 따라서 명시적으로 body_log_id가 int임을 선언하면 type: ignore 없이도 안전합니다.
+        
+        # 만약 런타임 검증까지 원하신다면 아래 assert를 사용할 수 있습니다.
+        assert isinstance(body_log_id, int), "body_log_id must be an integer"
+
+        game_log.body_log_id = body_log_id 
         
         game_log.is_clear = req_data.is_clear
         game_log.play_time = req_data.play_time
