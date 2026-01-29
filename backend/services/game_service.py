@@ -33,8 +33,6 @@ class GameService:
     # 2. 게임 종료 (ResponseValidationError 해결)
     # ---------------------------------------------------------
     def end_game(self, db: Session, req: GameEndReq, lang: str = "ko"):
-        # [디버깅] 데이터가 제대로 들어오는지 확인
-        print(f"\n[DEBUG] 수신 데이터: {req.dict()}\n")
 
         # 1. 게임 로그 조회 (log_id 또는 session_id 사용)
         game_log = game_repo.get_game_log_by_id(db, req.log_id)

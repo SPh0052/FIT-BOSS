@@ -109,7 +109,7 @@ const myUserId = ref(null);      // [추가] 내 진짜 DB ID를 저장할 변�
 const isLoading = ref(false);
 
 // [환경 설정] 로컬 테스트 시 true, 배포 시 false로 바꾸면 됩니다.
-const isLocalTest = true; 
+const isLocalTest = false; 
 const API_BASE_URL = isLocalTest 
     ? "http://localhost:8000/api/v1" 
     : "https://i14e102.p.ssafy.io/api/v1";
@@ -134,7 +134,6 @@ const startGame = () => {
 
   // 이제 선택값 없이 토큰만 실어서 게임 실행!
   const scheme = `fitboss://start?token=${token}`;
-  console.log("Launching Game Client:", scheme);
   window.location.href = scheme;
 
   // 설치 확인용 타이머 (동일)
@@ -169,7 +168,6 @@ onMounted(async () => {
     userName.value = res.data.user_name || 'Player';
     myUserId.value = res.data.user_id; // [중요] 나중에 POST 시 사용할 ID
     
-    console.log("내 정보 로드 완료. ID:", myUserId.value);
   } catch (e) {
     console.error("유저 정보 로드 실패", e);
   }
