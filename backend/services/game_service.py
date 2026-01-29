@@ -33,8 +33,8 @@ class GameService:
     # 2. 게임 종료 (ResponseValidationError 해결)
     # ---------------------------------------------------------
     def end_game(self, db: Session, req: GameEndReq, lang: str = "ko"):
-        
-        # 1. 게임 로그 조회
+
+        # 1. 게임 로그 조회 (log_id 또는 session_id 사용)
         game_log = game_repo.get_game_log_by_id(db, req.log_id)
         if not game_log:
             raise HTTPException(status_code=404, detail="Game log not found")
@@ -43,45 +43,37 @@ class GameService:
         if game_log.health_log_id is not None:
             raise HTTPException(status_code=400, detail="Game already ended")
 
-        # 3. 보스 정보 조회
-        boss = game_repo.get_boss_by_id(db, game_log.boss_id)
-        if not boss:
-            raise HTTPException(status_code=404, detail="Boss info not found")
-        
-        target_sports_id = boss.sports_id
-
-        # 4. 운동 기록 생성
-        count_val = getattr(req, "total_count", 0)
-        
+        # 3. 운동 기록(health_log) 생성
+        # exercise_stats 주머니 안의 count를 사용합니다.
         new_health_log = game_repo.create_health_log(
             db, 
-            user_id=game_log.user_id, 
-            sports_id=target_sports_id, 
-            count=count_val
+            user_id=req.user_id, 
+            sports_id=req.sports_id, 
+            count=req.exercise_stats.count
         )
-        
-        # 5. 게임 로그 업데이트
-        updated_log = game_repo.update_game_result(
-            db, 
-            game_log=game_log, 
-            health_log_id=new_health_log.health_log_id, 
-            req_data=req
-        )
-        
-        # -----------------------------------------------------------
-        # [수정 핵심] 라우터 스키마가 원하는 키 이름으로 매핑해서 리턴
-        # -----------------------------------------------------------
-        return {
-            "message": "Game ended successfully",
-            
-            # [Fix 1] 'session_id'가 누락되었으므로 추가
-            "session_id": updated_log.log_id,
-            
-            # [Fix 2] 스키마는 'final_score'를 원하는데 'score'로 보내서 에러남 -> 이름 변경
-            "final_score": updated_log.score,  
-            
-            "is_clear": updated_log.is_clear
-        }
+        db.flush() # 여기서 health_log_id 생성됨
 
+        # 4. game_logs 데이터 업데이트 (FK 포함)
+        game_log.health_log_id = new_health_log.health_log_id # 이제 NULL이 아닙니다!
+        game_log.is_clear = req.is_clear
+        game_log.play_time = req.play_time
+        
+        # 5. 계층형 데이터(game_stats)에서 점수와 능력치 추출
+        game_log.score = req.game_stats.score
+        game_log.total_damage = req.game_stats.total_damage
+        game_log.avg_accuracy = req.game_stats.avg_accuracy
+        game_log.avg_emg_value = req.game_stats.avg_emg_value
+        game_log.burned_calories = req.exercise_stats.burned_calories
+
+        # 6. 최종 저장
+        db.commit()
+        db.refresh(game_log)
+
+        return {
+            "session_id": game_log.log_id,
+            "is_clear": game_log.is_clear,
+            "final_score": game_log.score,
+            "message": "Game ended successfully"
+        }
 # [필수] 인스턴스 생성
 game_service = GameService()

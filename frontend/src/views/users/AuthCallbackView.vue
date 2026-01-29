@@ -45,11 +45,9 @@ onMounted(async () => {
     // 5. 상태에 따른 페이지 이동
     if (needs_profile_setup) {
       // 키/몸무게 정보가 없으면 -> 온보딩 페이지로
-      console.log("추가 정보 입력 필요");
       router.replace('/onboarding');
     } else {
       // 정보가 다 있으면 -> 메인 로비로
-      console.log("로그인 성공");
       router.replace('/lobby');
     }
 
