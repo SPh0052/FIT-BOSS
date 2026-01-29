@@ -20,7 +20,7 @@ from label_curl_3d import (
     classify_phase, count_reps, compute_features,
     SIDE,
 )
-from engine import load_profile, score_rep, score_set
+from engine import load_profile, score_rep, score_set, calc_calories
 
 PREFIX = "R" if SIDE == "Right" else "L"
 
@@ -88,6 +88,11 @@ def main():
         idx = sys.argv.index("--exercise")
         exercise = sys.argv[idx + 1]
 
+    body_weight = 70.0  # 기본값
+    if "--weight" in sys.argv:
+        idx = sys.argv.index("--weight")
+        body_weight = float(sys.argv[idx + 1])
+
     # 프로파일 로드
     profile_path = os.path.join(SCRIPT_DIR, "profiles", f"{exercise}.json")
     if not os.path.exists(profile_path):
@@ -120,14 +125,18 @@ def main():
     # 세트 종합
     set_result = score_set(rep_results)
 
+    # 칼로리 계산
+    calorie_result = calc_calories(profile, set_result["rep_count"], body_weight)
+
     # 출력
     print("=" * 55)
     print(f"  {profile['display_name']} 점수 리포트")
     print("=" * 55)
     print()
 
-    for r in rep_results:
-        print(f"[Rep {r['rep_id']}] {r['score']}점")
+    for i, r in enumerate(rep_results):
+        cumul_kcal = calorie_result["kcal_per_rep"] * (i + 1)
+        print(f"[Rep {r['rep_id']}] {r['score']}점  (누적 {cumul_kcal:.2f} kcal)")
         if r["feedback"]:
             for fb in r["feedback"]:
                 print(f"  {fb}")
@@ -138,6 +147,9 @@ def main():
     print("-" * 55)
     for line in set_result["set_feedback"]:
         print(line)
+    print(f"소모 칼로리: {calorie_result['total_kcal']:.2f} kcal "
+          f"(체중 {body_weight}kg, MET {calorie_result['met']}, "
+          f"약 {calorie_result['duration_sec']:.0f}초)")
     print()
 
     # JSON 결과도 저장
@@ -148,7 +160,9 @@ def main():
 
     output = {
         "exercise": exercise,
+        "body_weight_kg": body_weight,
         "set_result": set_result,
+        "calorie": calorie_result,
         "rep_results": rep_results,
     }
     with open(out_path, "w", encoding="utf-8") as f:

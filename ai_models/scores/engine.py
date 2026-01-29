@@ -111,7 +111,10 @@ def score_rep(
 
         # ROM은 별도 처리
         if error_key == "rom":
-            sev = compute_rom_severity(min_angle, max_angle)
+            rom_cfg = slot_cfg.get("rom_config", {})
+            flex_bad = rom_cfg.get("flex_bad", 80.0)
+            ext_bad = rom_cfg.get("ext_bad", 150.0)
+            sev = compute_rom_severity(min_angle, max_angle, flex_bad, ext_bad)
         else:
             # phase_filter에 해당하는 프레임만 선택
             severities = []
@@ -160,6 +163,30 @@ def score_rep(
 # =============================
 # 전체 세트 점수 (rep 평균)
 # =============================
+def calc_calories(profile: Dict, rep_count: int, body_weight_kg: float) -> Dict:
+    """
+    rep 수 기반 칼로리 계산.
+
+    공식: kcal = MET × 체중(kg) × 시간(h)
+    시간 = rep_count × seconds_per_rep / 3600
+    """
+    cal_cfg = profile.get("calorie", {})
+    met = cal_cfg.get("met", 3.0)
+    sec_per_rep = cal_cfg.get("seconds_per_rep", 3.0)
+
+    duration_h = (rep_count * sec_per_rep) / 3600.0
+    kcal = met * body_weight_kg * duration_h
+    kcal_per_rep = met * body_weight_kg * (sec_per_rep / 3600.0)
+
+    return {
+        "total_kcal": round(kcal, 2),
+        "kcal_per_rep": round(kcal_per_rep, 3),
+        "met": met,
+        "seconds_per_rep": sec_per_rep,
+        "duration_sec": round(rep_count * sec_per_rep, 1),
+    }
+
+
 def score_set(rep_scores: List[Dict]) -> Dict:
     """
     rep별 점수를 종합.
