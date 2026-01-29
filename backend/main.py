@@ -90,6 +90,7 @@ async def catch_exceptions_middleware(request: Request, call_next):
             content={"message": "Internal Server Error. 관리자에게 알림이 전송되었습니다."}
         )
 
+
 # 헬스 체크 API
 @app.get("/")
 def health_check():

@@ -109,7 +109,7 @@ const myUserId = ref(null);      // [추가] 내 진짜 DB ID를 저장할 변�
 const isLoading = ref(false);
 
 // [환경 설정] 로컬 테스트 시 true, 배포 시 false로 바꾸면 됩니다.
-const isLocalTest = false; 
+const isLocalTest = true; 
 const API_BASE_URL = isLocalTest 
     ? "http://localhost:8000/api/v1" 
     : "https://i14e102.p.ssafy.io/api/v1";
@@ -129,21 +129,31 @@ const startGame = () => {
   const token = localStorage.getItem('accessToken');
   if (!token) {
     alert("로그인이 필요합니다.");
+    isLoading.value = false;
     return;
   }
 
-  // 이제 선택값 없이 토큰만 실어서 게임 실행!
-  const scheme = `fitboss://start?token=${token}`;
-  window.location.href = scheme;
+  // 1. 프로토콜 문자열 생성
+  const scheme = `fitboss://token=${token}`; 
 
-  // 설치 확인용 타이머 (동일)
+  // 2. iframe을 생성하여 부드럽게 호출 (다운로드 페이지 납치 방지)
+  const iframe = document.createElement('iframe');
+  iframe.style.display = 'none';
+  iframe.src = scheme;
+  document.body.appendChild(iframe);
+
+  // 3. 잠시 후 iframe 제거
+  setTimeout(() => document.body.removeChild(iframe), 1000);
+
+  // 4. 설치 확인 타이머 (시간 5초)
   setTimeout(() => {
+    // 팝업이 떠서 사용자가 '열기'를 누르면 브라우저 포커스가 사라짐(hidden)
     if (!document.hidden) {
-      const move = confirm("게임이 실행되지 않았나요?\n설치 페이지로 이동하시겠습니까?");
+      const move = confirm("게임이 반응하지 않나요?\n설치 페이지로 이동하시겠습니까?");
       if (move) router.push('/download');
     }
     isLoading.value = false;
-  }, 2500);
+  }, 5000);
 };
 
 // [기능 3] 마이페이지 이동
