@@ -72,7 +72,7 @@
             </div>
 
             <div class="col-md-6">
-              <div class="card game-mode-card rank-mode text-white border-0 shadow">
+              <div class="card game-mode-card rank-mode text-white border-0 shadow" @click="router.push('/rank')">
                 <div class="card-body p-4">
                   <div class="fs-1 mb-2">🏆</div>
                   <h4 class="fw-bold">Ranking</h4>

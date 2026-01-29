@@ -5,6 +5,7 @@ import OnboardingView from '../views/users/OnboardingView.vue'
 import LobbyView from '../views/users/LobbyView.vue'
 import MyPageView from '../views/users/MyPageView.vue'
 import DownloadGuideView from '../views/game/DownloadGuideView.vue'
+import RankingVIew from '../views/game/RankingVIew.vue'
 
 
 const router = createRouter({
@@ -40,6 +41,11 @@ const router = createRouter({
             path: '/download',
             name: 'download',
             component: DownloadGuideView
+        },
+        {
+            path: '/rank',
+            name: 'rank',
+            component: RankingVIew
         }
     ]
 })

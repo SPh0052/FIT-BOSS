@@ -182,27 +182,27 @@ class GameLog(Base):
     __tablename__ = "game_logs"
 
     # 1. 기본키 (PK)
-    log_id: int = Column(BigInteger, primary_key=True, index=True, autoincrement=True) # type: ignore
+    log_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True) # type: ignore
 
     # 2. 외래키 (FK) - 유저 및 보스
     user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False) # type: ignore
-    boss_id: int = Column(BigInteger, ForeignKey("bosses.boss_id"), nullable=False) # type: ignore
+    boss_id = Column(BigInteger, ForeignKey("bosses.boss_id"), nullable=False) # type: ignore
 
     # 3. [핵심 수정] 운동 기록 연결 (FK)
     # 기존 body_log_id는 삭제하고, health_logs 테이블의 새 PK인 health_log_id를 바라봅니다.
-    health_log_id: int = Column(BigInteger, ForeignKey("health_logs.health_log_id"), nullable=True) # type: ignore
+    health_log_id = Column(BigInteger, ForeignKey("health_logs.health_log_id"), nullable=True) # type: ignore
 
     # 4. 게임 데이터 컬럼 (Type Hinting + ignore 적용)
-    avg_accuracy: float = Column(Float, default=0.0) # type: ignore
-    avg_emg_value: int = Column(Integer, default=0, nullable=False) # type: ignore
-    burned_calories: float = Column(Float, default=0.0) # type: ignore
+    avg_accuracy = Column(Float, default=0.0) # type: ignore
+    avg_emg_value = Column(Integer, default=0, nullable=False) # type: ignore
+    burned_calories = Column(Float, default=0.0) # type: ignore
     
     # nullable=True인 필드는 Optional[int]로 봐도 되지만, 편의상 int로 힌팅
-    total_damage: int = Column(Integer, nullable=True) # type: ignore
-    
-    is_clear: bool = Column(Boolean, default=False) # type: ignore
-    play_time: int = Column(Integer, default=0) # type: ignore
-    score: int = Column(Integer, default=0) # type: ignore
+    total_damage = Column(Integer, nullable=True) # type: ignore
+
+    is_clear = Column(Boolean, default=False) # type: ignore
+    play_time = Column(Integer, default=0) # type: ignore
+    score = Column(Integer, default=0) # type: ignore
 
     # 5. 시간 기록
     played_at = Column(DateTime(timezone=True), server_default=func.now())

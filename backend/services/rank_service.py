@@ -5,8 +5,8 @@ from typing import List
 
 # [필수] 우리가 만든 모델과 스키마 가져오기
 # (models 패키지 경로는 프로젝트 상황에 맞게 확인해주세요)
-from models import GameLog  
-from models import User
+from db.models import GameLog  
+from db.models import User
 from schemas.rank_schemas import RankResponse
 
 class RankService:
