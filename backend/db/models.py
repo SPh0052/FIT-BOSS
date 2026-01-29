@@ -185,7 +185,7 @@ class GameLog(Base):
     log_id: int = Column(BigInteger, primary_key=True, index=True, autoincrement=True) # type: ignore
 
     # 2. 외래키 (FK) - 유저 및 보스
-    user_id: int = Column(BigInteger, ForeignKey("users.user_id"), nullable=False) # type: ignore
+    user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False) # type: ignore
     boss_id: int = Column(BigInteger, ForeignKey("bosses.boss_id"), nullable=False) # type: ignore
 
     # 3. [핵심 수정] 운동 기록 연결 (FK)

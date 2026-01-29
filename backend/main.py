@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
-from routers import user_router,sensor_router,game_router
+from routers import user_router,sensor_router,game_router,rank_router
 # [중요 1] 라우터 가져오기
 # 1. 기존 로그인 로직 (router.py 파일)
 from routers.account_router import router as auth_router
@@ -27,6 +27,9 @@ app = FastAPI(
 app.include_router(sensor_router.router)
 # 게임 라우터 임포트
 app.include_router(game_router.router)
+# 랭킹 라우터 임포트
+app.include_router(rank_router.router)
+
 # [중요 2] CORS 설정 (프론트엔드 통신 허용)
 origins = [
     "http://localhost:5173",      # Vue 로컬 (npm run dev)
