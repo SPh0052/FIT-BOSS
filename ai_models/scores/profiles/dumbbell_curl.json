@@ -3,6 +3,11 @@
     "display_name": "덤벨 컬",
     "side": "Right",
 
+    "calorie": {
+        "met": 3.5,
+        "seconds_per_rep": 3.0
+    },
+
     "slots": [
         {
             "slot": 1,
