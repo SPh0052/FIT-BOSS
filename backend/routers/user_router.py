@@ -1,9 +1,10 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from db.database import get_db
 from schemas.account_schemas import ProfileUpdateReq, ProfileRes
 import services.user_service as user_service
-
+from sqlalchemy.exc import DataError, IntegrityError
 # [필수 수정] 프로젝트 구조에 맞춰 get_current_user와 User 모델을 임포트하세요.
 # 만약 get_current_user가 router.py에 있다면: from router import get_current_user
 # 만약 auth.py에 따로 뺐다면: from auth import get_current_user
@@ -11,7 +12,7 @@ from routers.account_router import get_current_user
 from db.models import User 
 
 router = APIRouter(prefix="/api/v1/users", tags=["User"])
-
+logger = logging.getLogger(__name__)
 # =================================================================
 # 1. 마이페이지 조회 (GET)
 # =================================================================
@@ -64,8 +65,11 @@ def update_my_profile(
         # 2. 성공 응답 반환
         return {"message": "Profile updated successfully (User updated + New log created)"}
         
+    except (DataError, IntegrityError) as e:
+        # 서버 로그로는 남기되(디버깅용), 클라이언트에 원문 노출은 금지
+        logger.warning("Invalid profile update: user_id=%s payload=%s", current_user.user_id, req.model_dump(), exc_info=e)
+        raise HTTPException(status_code=400, detail="입력 값이 허용 범위를 벗어났습니다.")
+
     except Exception as e:
-        # 3. 에러 처리
-        #    - DB 제약조건 위반 (FK 에러 등)
-        #    - 서비스 로직 내부 에러 등을 500 에러로 변환하여 클라이언트에 전달
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("Profile update failed: user_id=%s", current_user.user_id)
+        raise HTTPException(status_code=500, detail="서버 오류가 발생했습니다.")
