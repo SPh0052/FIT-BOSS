@@ -22,7 +22,7 @@ frame_buffer = deque(maxlen=30)
 def load_mia_model():
     print("MIA 모델 로딩 중...")
     model_args = {
-        'threed': 'False', 'num_tokens': 50, 'dim_model': 128, 'num_classes': 20,
+        'threed': 'True', 'num_tokens': 50, 'dim_model': 128, 'num_classes': 20,
         'num_heads': 16, 'classif': False, 'num_encoder_layers': 8,
         'num_decoder_layers': 3, 'dropout_p': 0.1, 'device': str(device),
         'embedding': True, 'step': 30
@@ -34,16 +34,8 @@ def load_mia_model():
     # weights_only=False 옵션을 추가하여 보안 필터를 해제합니다.
     checkpoint = torch.load(ckpt_path, map_location=device, weights_only=False)
 
-    # 3D 가중치를 2D로 변환하는 로직 (필요시)
+    # 3D 가중치를 그대로 사용 (threed='True')
     state_dict = checkpoint['my_model']
-    if state_dict['conv1.weight'].shape[2] == 75:
-        old_w = state_dict['conv1.weight']
-        new_w = torch.zeros(126, 1, 50, 9)
-        for j in range(25):
-            new_w[:, :, j*2, :] = old_w[:, :, j*3, :]
-            new_w[:, :, j*2+1, :] = old_w[:, :, j*3+1, :]
-        state_dict['conv1.weight'] = new_w
-
     model.load_state_dict(state_dict, strict=False)
     model.to(device)
     model.eval()
@@ -58,8 +50,8 @@ print(f"WSL 추론 서버 가동 중... (GPU: {device})")
 
 # MediaPipe의 33개 관절 중 MIA(SMPL)의 25개 관절에 대응하는 인덱스 맵입니다.
 MP_TO_SMPL = [
-    0, 11, 12, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, # 주요 몸통/하체
-    11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22     # 팔/어깨 등
+    23, 11, 12, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32,  # 0번: 코→왼엉덩이(골반 근사)
+    11, 12, 13, 14, 15, 16, 15, 16, 15, 16, 15, 16        # 손가락(17~22)→손목(15,16) 대체
 ]
 
 try:
@@ -71,36 +63,48 @@ try:
         # 윈도우에서 보낸 33개 전체 관절 리스트 가져오기
         all_landmarks = msg.get('all_landmarks')
         
-        current_pose = np.zeros(50)
-        
-        # [2] 전신 좌표(33개)를 모델 입력용(25개/50차원)으로 재조립
+        current_pose = np.zeros(75)
+
+        # [2] 전신 좌표(33개)를 모델 입력용(25개/75차원)으로 재조립 (x,y,z)
         if all_landmarks and len(all_landmarks) >= 33:
             for i in range(25):
-                mp_idx = MP_TO_SMPL[i]  # 33개 중 필요한 인덱스 선택
-                current_pose[i*2] = all_landmarks[mp_idx][0]     # x
-                current_pose[i*2+1] = all_landmarks[mp_idx][1]   # y
+                if i == 0:  # 0번: 양쪽 엉덩이 중간값 (골반)
+                    current_pose[0] = (all_landmarks[23][0] + all_landmarks[24][0]) / 2
+                    current_pose[1] = (all_landmarks[23][1] + all_landmarks[24][1]) / 2
+                    current_pose[2] = (all_landmarks[23][2] + all_landmarks[24][2]) / 2
+                else:
+                    mp_idx = MP_TO_SMPL[i]
+                    current_pose[i*3] = all_landmarks[mp_idx][0]       # x
+                    current_pose[i*3+1] = all_landmarks[mp_idx][1]     # y
+                    current_pose[i*3+2] = all_landmarks[mp_idx][2]     # z
         else:
             # 예외 처리: 만약 데이터가 없으면 기존처럼 3개만이라도 채움
-            current_pose[24:26] = msg.get('r_shoulder', [0,0])[:2]
-            current_pose[28:30] = msg.get('r_elbow', [0,0])[:2]
-            current_pose[32:34] = msg.get('r_wrist', [0,0])[:2]
+            current_pose[36:39] = msg.get('r_shoulder', [0,0,0])[:3]
+            current_pose[42:45] = msg.get('r_elbow', [0,0,0])[:3]
+            current_pose[48:51] = msg.get('r_wrist', [0,0,0])[:3]
 
         frame_buffer.append(current_pose)
         
-        # [3] 추론 수행 (30프레임 쌓였을 때)
-        if len(frame_buffer) == 30:
-            input_seq = np.array(frame_buffer)
+        # [3] 추론 수행 (슬라이딩 윈도우: 30프레임 이상이면 매 프레임마다 추론)
+        if len(frame_buffer) >= 30:
+            input_seq = np.array(list(frame_buffer)[-30:])
             input_tensor = torch.tensor(input_seq, dtype=torch.float32).unsqueeze(0).to(device)
             cond = torch.tensor([[0.5]]).to(device)
             
             with torch.no_grad():
                 emg_output = model(input_tensor, cond)
             
-            bicep_val = emg_output[0, 7, -1].item() 
-            
+            # 근육 인덱스: 0=rightquad, 2=rightham, 4=rightglutt, 7=rightbicep
+            muscle_vals = {
+                "right_bicep": emg_output[0, 7, -1].item(),
+                "right_glutt": emg_output[0, 4, -1].item(),
+                "right_quad": emg_output[0, 0, -1].item(),
+                "right_ham": emg_output[0, 2, -1].item(),
+            }
+
             # 결과 출력 및 윈도우 역전송
-            print(f"Full-Body -> Angle: {msg['elbow_angle']:.1f}° | Bicep: {bicep_val:.2f}")
-            result_data = json.dumps({"bicep_emg": bicep_val}).encode()
+            print(f"Bicep: {muscle_vals['right_bicep']:.2f} | Glutt: {muscle_vals['right_glutt']:.2f} | Quad: {muscle_vals['right_quad']:.2f} | Ham: {muscle_vals['right_ham']:.2f}")
+            result_data = json.dumps(muscle_vals).encode()
             sock.sendto(result_data, addr)
 
 except KeyboardInterrupt:
