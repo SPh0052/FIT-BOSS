@@ -1,13 +1,6 @@
 <!-- AuthCallbackView.vue -->
 <template>
-  <div class="callback-page d-flex flex-column align-items-center justify-content-center text-white">
-    <div class="spinner-border text-light mb-4" role="status" style="width: 3rem; height: 3rem;">
-      <span class="visually-hidden">Loading...</span>
-    </div>
-
-    <h2 class="fw-bold animate-pulse">로그인 처리 중입니다...</h2>
-    <p class="opacity-75">잠시만 기다려주세요.</p>
-  </div>
+ 
 </template>
 
 <script setup>
