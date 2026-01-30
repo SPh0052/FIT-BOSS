@@ -72,6 +72,7 @@ class GameService:
         db.refresh(game_log)
 
         return {
+            "log_id": game_log.log_id,  
             "session_id": game_log.log_id,
             "is_clear": game_log.is_clear,
             "final_score": game_log.score,

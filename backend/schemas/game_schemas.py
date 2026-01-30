@@ -50,8 +50,6 @@ class GameStartRes(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    class Config:
-        from_attributes = True
 
 class GameStatsDTO(BaseModel):
     score: int
@@ -78,8 +76,8 @@ class GameEndReq(BaseModel):
 
 # [Response] 게임 종료 응답
 class GameEndRes(BaseModel):
-    log_id: int                 # ✅ 추가(권장)
-    session_id: Optional[int] = None 
+    log_id: Optional[int] = None               # ✅ 추가(권장)
+    session_id:int 
     is_clear: bool
     final_score: int
     message: str

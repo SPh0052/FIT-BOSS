@@ -134,7 +134,12 @@ const startGame = () => {
   }
 
   // 1. 프로토콜 문자열 생성
-  const scheme = `fitboss://token=${token}`; 
+  // const scheme = `fitboss://token=${token}`; 
+
+  const bossId = 1;   // TODO: 나중에 선택 UI 붙이면 선택값
+const sportsId = 1; // TODO: 나중에 선택 UI 붙이면 선택값
+
+const scheme = `fitboss://token=${encodeURIComponent(token)}&user_id=${myUserId.value}&boss_id=${bossId}&sports_id=${sportsId}`;
 
   // 2. iframe을 생성하여 부드럽게 호출 (다운로드 페이지 납치 방지)
   const iframe = document.createElement('iframe');
