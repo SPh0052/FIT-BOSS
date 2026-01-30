@@ -7,7 +7,7 @@ from pydantic import BaseModel
 # 타입 힌팅을 위한 모듈을 임포트합니다.
 # Optional: 해당 필드가 필수값이 아님(None 가능)을 명시할 때 사용합니다.
 from typing import Optional
-
+from pydantic import ConfigDict 
 
 
 
@@ -36,13 +36,20 @@ class BossInfoDTO(BaseModel):
 
 # [Response] 게임 시작 응답
 class GameStartRes(BaseModel):
-    session_id: int          # 생성된 game_log_id
-    boss_info: BossInfoDTO
-    user_calibration: UserCalibrationData
+       # ✅ Unity 호환 핵심: log_id 제공
+    log_id: int
+
+    # ✅ 기존 호환용(원하면 유지). 필요 없으면 제거 가능
+    session_id: Optional[int] = None
+
+    # ✅ MVP 안정화: Optional 처리
+    boss_info: Optional[BossInfoDTO] = None
+    user_calibration: Optional[UserCalibrationData] = None
+
     message: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
+
 
 class GameStatsDTO(BaseModel):
     score: int
@@ -58,7 +65,6 @@ class ExerciseStatsDTO(BaseModel):
 # [Request] 게임 종료 요청
 class GameEndReq(BaseModel):
     log_id: int             # 게임 세션 ID (game_log_id)
-    session_id: int         # 게임 시작 시 발급받은 log_id
     user_id: int
     boss_id: int
     sports_id: int          # 수행한 운동 종목
@@ -70,7 +76,8 @@ class GameEndReq(BaseModel):
 
 # [Response] 게임 종료 응답
 class GameEndRes(BaseModel):
-    session_id: int
+    log_id: Optional[int] = None               # ✅ 추가(권장)
+    session_id:int 
     is_clear: bool
     final_score: int
     message: str

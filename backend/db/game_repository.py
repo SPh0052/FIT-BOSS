@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from schemas.game_schemas import GameEndReq
 from db.models import Boss, HealthLog, GameLog, User
 import datetime
-
+# db/game_repository.py
 class GameRepository:
     # 1. 보스 ID로 보스 정보 조회
     def get_boss_by_id(self, db: Session, boss_id: int) -> Boss:

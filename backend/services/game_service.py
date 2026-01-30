@@ -6,6 +6,7 @@ from db.game_repository import game_repo
 # [필수] 스키마 가져오기
 from schemas.game_schemas import GameEndReq
 
+# db/game_service.py
 class GameService:
     
     # ---------------------------------------------------------
@@ -24,9 +25,10 @@ class GameService:
 
         return {
             "message": "Game session started successfully",
-            "session_id": game_log.log_id,
-            "boss_info": boss,
-            "user_calibration": user
+            "log_id": game_log.log_id,
+            "session_id": game_log.log_id 
+            # "boss_info": boss,
+            # "user_calibration": user
         }
 
     # ---------------------------------------------------------
@@ -70,6 +72,7 @@ class GameService:
         db.refresh(game_log)
 
         return {
+            "log_id": game_log.log_id,  
             "session_id": game_log.log_id,
             "is_clear": game_log.is_clear,
             "final_score": game_log.score,

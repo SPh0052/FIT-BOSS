@@ -225,12 +225,13 @@ const startGame = () => {
 
   // 설치 확인 타이머
   setTimeout(() => {
+    // 팝업이 떠서 사용자가 '열기'를 누르면 브라우저 포커스가 사라짐(hidden)
     if (!document.hidden) {
-      const move = confirm("게임이 실행되지 않았나요?\n설치 페이지로 이동하시겠습니까?");
+      const move = confirm("게임이 반응하지 않나요?\n설치 페이지로 이동하시겠습니까?");
       if (move) router.push('/download');
     }
     isLoading.value = false;
-  }, 2500);
+  }, 5000);
 };
 
 // 더미: 개인 피트니스 모드

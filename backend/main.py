@@ -135,7 +135,7 @@ async def catch_exceptions_middleware(request: Request, call_next):
         )
 
 
-# [헬스 체크]
+# 헬스 체크 API
 @app.get("/")
 def health_check():
     return {"status": "ok", "message": "FIT-BOSS Backend is running!"}
