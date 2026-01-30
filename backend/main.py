@@ -28,11 +28,10 @@ load_dotenv()
 def reset_weekly_ranking_job():
     db: Session = SessionLocal()
     try:
-        print("⏰ [Scheduler] 주간 랭킹 초기화 시작...")
+
         # 모든 점수 0점, 클리어 기록 초기화
         db.query(GameLog).update({GameLog.score: 0, GameLog.is_clear: False})
         db.commit()
-        print("✅ [Scheduler] 초기화 완료")
     except Exception as e:
         print(f"❌ [Scheduler Error] {e}")
         db.rollback()
@@ -52,13 +51,11 @@ async def lifespan(app: FastAPI):
         CronTrigger(day_of_week="mon", hour=9, minute=0, timezone="Asia/Seoul"),
     )
     scheduler.start()
-    print("🚀 [System] 스케줄러가 시작되었습니다.")
 
     yield  # 여기서 서버가 돌아감
 
     # 3. 서버 꺼질 때 스케줄러 종료
     scheduler.shutdown()
-    print("💤 [System] 스케줄러가 종료되었습니다.")
 
 
 # ==========================================

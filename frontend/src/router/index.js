@@ -15,7 +15,7 @@ const router = createRouter({
         {
             path: '/',
             name: 'login',
-            component: LoginView
+            component: LoginView,
         },
         {
             path: '/auth/callback',

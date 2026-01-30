@@ -1,75 +1,94 @@
 <template>
   <div class="ranking-page">
-    <nav class="navbar px-4 py-3 d-flex align-items-center justify-content-between">
-      <button @click="router.back()" class="btn-back">
-        <span class="fs-5">🏡</span> Home
-      </button>
-      
-      <div class="header-group text-center">
-        <div class="header-title shadow-sm mb-2">
-          <span class="emoji">🏆</span> Weekly Ranking
+    <!-- Background (Login UI 톤에 맞춤) -->
+    <div class="bright-background" aria-hidden="true">
+      <div class="mesh-gradient"></div>
+    </div>
+    <div class="floating-particles" aria-hidden="true">
+      <span
+        v-for="n in 14"
+        :key="n"
+        class="particle"
+        :style="getParticleStyle(n)"
+      />
+    </div>
+
+    <!-- Top Nav -->
+    <nav class="navbar px-3 px-sm-4 py-3">
+      <div class="nav-inner d-flex align-items-center justify-content-between w-100">
+        <button @click="router.back()" class="btn-back">
+          <span class="icon">🏡</span>
+          <span class="text">Home</span>
+        </button>
+
+        <div class="header-group text-center">
+          <div class="header-title">
+            <span class="emoji">🏆</span>
+            <span class="title-text">Weekly Ranking</span>
+          </div>
+
+          <div class="timer-badge">
+            <small class="me-2">다음 시즌까지</small>
+            <span class="fw-bold">{{ timeString }}</span>
+          </div>
         </div>
-        <div class="timer-badge shadow-sm">
-          <small class="me-2">다음 시즌까지</small>
-          <span class="fw-bold">{{ timeString }}</span>
-        </div>
+
+        <!-- right placeholder (균형) -->
+        <div class="nav-spacer"></div>
       </div>
-
-
     </nav>
 
     <div class="container py-2 main-content">
-      
-      <div v-if="isLoading" class="text-center py-5">
-        <div class="spinner-border text-primary" role="status"></div>
+      <div v-if="isLoading" class="loading-wrap text-center py-5">
+        <div class="spinner-border" role="status"></div>
         <p class="mt-3 text-muted fw-bold">랭킹 불러오는 중...</p>
       </div>
 
       <div v-else class="content-wrapper">
-        
+        <!-- TOP 3 -->
         <div class="top-rank-container row g-3 mb-4 justify-content-center align-items-end">
-          
           <div class="col-4 col-md-3 order-1" v-if="rankings.length > 1">
-            <div class="rank-card silver">
-              <div class="medal-badge">🥈</div>
+            <div class="rank-card glass silver">
+              <div class="rank-badge">🥈</div>
               <div class="rank-name text-truncate">{{ rankings[1].user_name }}</div>
               <div class="rank-score">{{ formatScore(rankings[1].score) }} pts</div>
             </div>
           </div>
 
           <div class="col-4 col-md-4 order-2" v-if="rankings.length > 0">
-            <div class="rank-card gold">
-              <div class="crown-icon">👑</div>
+            <div class="rank-card glass gold">
+              <div class="rank-badge crown">👑</div>
               <div class="rank-name fw-bold text-truncate">{{ rankings[0].user_name }}</div>
               <div class="rank-score highlight">{{ formatScore(rankings[0].score) }} pts</div>
             </div>
           </div>
 
           <div class="col-4 col-md-3 order-3" v-if="rankings.length > 2">
-            <div class="rank-card bronze">
-              <div class="medal-badge">🥉</div>
+            <div class="rank-card glass bronze">
+              <div class="rank-badge">🥉</div>
               <div class="rank-name text-truncate">{{ rankings[2].user_name }}</div>
               <div class="rank-score">{{ formatScore(rankings[2].score) }} pts</div>
             </div>
           </div>
         </div>
 
-        <div class="ranking-list-card p-4 shadow-sm">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-             <h5 class="fw-bold text-secondary m-0">Runner-ups</h5>
-             <small class="text-muted" style="font-size: 0.8rem">매주 월요일 09:00 KST 초기화</small>
+        <!-- LIST -->
+        <div class="ranking-list-card glass p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h5 class="fw-bold m-0 section-title">Runner-ups</h5>
+            <small class="text-muted" style="font-size: 0.85rem">매주 월요일 09:00 KST 초기화</small>
           </div>
-          
+
           <div class="list-scroll-area">
-            <div 
-              v-for="(ranker, index) in rankings.slice(3)" 
+            <div
+              v-for="(ranker, index) in rankings.slice(3)"
               :key="ranker.user_id"
               class="rank-row d-flex align-items-center justify-content-between px-4 py-3 mb-2"
-              :class="{'my-rank-row': ranker.user_id === myUserId}"
+              :class="{ 'my-rank-row': ranker.user_id === myUserId }"
             >
               <div class="d-flex align-items-center gap-3">
                 <div class="rank-circle">{{ index + 4 }}</div>
-                <span class="name fw-bold text-dark">{{ ranker.user_name }}</span>
+                <span class="name fw-bold text-truncate">{{ ranker.user_name }}</span>
               </div>
 
               <div class="score-pill">
@@ -82,14 +101,13 @@
             </div>
           </div>
         </div>
-
       </div>
 
-      <div v-if="!isLoading && rankings.length === 0" class="empty-state text-center mt-5">
-        <h3 class="text-muted">아직 랭킹 기록이 없어요 😢</h3>
-        <p>게임을 플레이하고 첫 번째 랭커가 되어보세요!</p>
+      <!-- Empty -->
+      <div v-if="!isLoading && rankings.length === 0" class="empty-state glass text-center mt-5">
+        <h3 class="text-muted mb-2">아직 랭킹 기록이 없어요 😢</h3>
+        <p class="mb-0">게임을 플레이하고 첫 번째 랭커가 되어보세요!</p>
       </div>
-
     </div>
   </div>
 </template>
@@ -106,39 +124,59 @@ const myUserId = ref(null);
 const timeString = ref("계산 중...");
 let timerInterval = null;
 
-const isLocalTest = true; 
-const API_BASE_URL = isLocalTest 
-    ? "http://localhost:8000/api/v1" 
-    : "https://i14e102.p.ssafy.io/api/v1";
+const isLocalTest = true;
+const API_BASE_URL = isLocalTest
+  ? "http://localhost:8000/api/v1"
+  : "https://i14e102.p.ssafy.io/api/v1";
 
 const formatScore = (val) => {
   if (val === undefined || val === null) return 0;
   return Number(val).toLocaleString();
 };
 
-// ♻️ [함수 분리] 랭킹 데이터를 서버에서 가져오는 함수 (재사용 목적)
+// ✅ 파티클 스타일 (결정론적: index 기반)
+const getParticleStyle = (n) => {
+  const left = (n * 7) % 100;
+  const top = (n * 11) % 100;
+  const size = 6 + (n % 6) * 3;         // 6~21
+  const dur = 14 + (n % 7) * 3;         // 14~32
+  const delay = (n % 8) * 0.6;          // 0~4.2
+  const blur = 6 + (n % 5) * 2;         // 6~14
+  const opacity = 0.08 + (n % 6) * 0.02; // 0.08~0.18
+
+  return {
+    left: `${left}%`,
+    top: `${top}%`,
+    width: `${size}px`,
+    height: `${size}px`,
+    animationDuration: `${dur}s`,
+    animationDelay: `${delay}s`,
+    filter: `blur(${blur}px)`,
+    opacity
+  };
+};
+
+// ♻️ 랭킹 로드
 const fetchRankings = async () => {
   const token = localStorage.getItem('accessToken');
   if (!token) return;
 
   try {
-    // 로딩바 잠깐 표시 (데이터 갱신 느낌)
     isLoading.value = true;
-    
+
     const rankRes = await axios.get(`${API_BASE_URL}/game/weekly`, {
-        headers: { Authorization: `Bearer ${token}` }
+      headers: { Authorization: `Bearer ${token}` }
     });
-    
-    // 데이터 구조 파싱 로직
+
     let rankData = [];
     if (rankRes.data.leaderboard && Array.isArray(rankRes.data.leaderboard)) {
-        rankData = rankRes.data.leaderboard;
+      rankData = rankRes.data.leaderboard;
     } else if (Array.isArray(rankRes.data)) {
-        rankData = rankRes.data;
+      rankData = rankRes.data;
     } else if (rankRes.data.ranks && Array.isArray(rankRes.data.ranks)) {
-        rankData = rankRes.data.ranks;
+      rankData = rankRes.data.ranks;
     } else {
-        console.error("❌ 랭킹 데이터 형식을 찾을 수 없습니다.", rankRes.data);
+      console.error("❌ 랭킹 데이터 형식을 찾을 수 없습니다.", rankRes.data);
     }
     rankings.value = rankData;
 
@@ -149,7 +187,6 @@ const fetchRankings = async () => {
     isLoading.value = false;
   }
 };
-
 
 // 한국 시간(KST) 기준 월요일 오전 9시 타이머
 const updateTimer = () => {
@@ -162,13 +199,13 @@ const updateTimer = () => {
 
   const currentDay = kstNow.getDay();
   let daysToAdd = 0;
-  
+
   if (currentDay === 1 && kstNow.getHours() < 9) {
-     daysToAdd = 0;
+    daysToAdd = 0;
   } else {
-     let dist = (1 + 7 - currentDay) % 7;
-     if (dist === 0) dist = 7;
-     daysToAdd = dist;
+    let dist = (1 + 7 - currentDay) % 7;
+    if (dist === 0) dist = 7;
+    daysToAdd = dist;
   }
 
   target.setDate(kstNow.getDate() + daysToAdd);
@@ -195,7 +232,6 @@ onMounted(async () => {
     return;
   }
 
-  // 내 정보 로드
   try {
     const meRes = await axios.get(`${API_BASE_URL}/users/me/profile`, {
       headers: { Authorization: `Bearer ${token}` }
@@ -203,10 +239,8 @@ onMounted(async () => {
     myUserId.value = meRes.data.user_id;
   } catch (e) {}
 
-  // [수정] 분리해둔 함수 호출
   await fetchRankings();
 
-  // 타이머 시작
   updateTimer();
   timerInterval = setInterval(updateTimer, 1000);
 });
@@ -217,151 +251,356 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* ✨ 전체 배경 */
+/* ✅ (추가) 흰 여백 원인(부모 container/wrapper) 무시하고 "뷰 전체"를 화면 끝까지 꽉 채움 */
+:global(html, body) {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+:global(body) {
+  overflow-x: hidden;
+}
+
+/* ===== Base ===== */
 .ranking-page {
+  /* 🔥 핵심: 부모가 max-width여도 이 뷰는 100vw로 풀블리드 */
+  width: 100vw;
   min-height: 100vh;
-  background: linear-gradient(135deg, #FF9A9E 0%, #FECFEF 99%, #FECFEF 100%);
-  font-family: 'Pretendard', sans-serif;
-  color: #333;
+  position: relative;
+  left: 50%;
+  right: 50%;
+  margin-left: -50vw;
+  margin-right: -50vw;
+
+  font-family: Pretendard, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+  color: #0f172a;
+
+  overflow-x: clip;   /* 100vw + 스크롤바 이슈 방지 */
+  overflow-y: visible;
 }
 
-/* 상단 버튼 */
+/* ===== Background (Login UI 톤) ===== */
+.bright-background {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.95) 0%, rgba(245, 247, 255, 0.7) 45%, rgba(255, 255, 255, 0.85) 100%);
+}
+
+.mesh-gradient {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255, 122, 182, 0.35) 0%, transparent 45%),
+    radial-gradient(circle at 75% 25%, rgba(129, 236, 236, 0.30) 0%, transparent 45%),
+    radial-gradient(circle at 70% 80%, rgba(166, 255, 131, 0.22) 0%, transparent 55%),
+    radial-gradient(circle at 25% 80%, rgba(108, 99, 255, 0.22) 0%, transparent 55%);
+  filter: blur(35px);
+  opacity: 0.9;
+}
+
+/* Particles */
+.floating-particles {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.particle {
+  position: absolute;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.25);
+  animation-name: floaty;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+@keyframes floaty {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(0, -18px, 0) scale(1.15); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* ===== Nav ===== */
+.navbar {
+  position: relative;
+  z-index: 5;
+}
+.nav-inner {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  backdrop-filter: blur(16px);
+  border-radius: 22px;
+  padding: 12px 14px; /* 🔎 살짝 키움 */
+  box-shadow: 0 14px 40px rgba(15, 23, 42, 0.08);
+
+  /* ✅ 너무 넓게 퍼지지 않게(가운데 집중) */
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.nav-spacer { width: 88px; }
+
+/* Back button */
 .btn-back {
-  background: white;
-  border: none;
-  border-radius: 20px;
-  padding: 8px 20px;
-  font-weight: bold;
-  color: #FF6B6B;
-  box-shadow: 0 4px 6px rgba(0,0,0,0.05);
-  transition: transform 0.2s;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 999px;
+  padding: 11px 16px; /* 🔎 살짝 키움 */
+  font-weight: 800;
+  color: rgba(15, 23, 42, 0.82);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
-.btn-back:hover { transform: scale(1.05); }
+.btn-back:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.10);
+  background: rgba(255, 255, 255, 0.85);
+}
+.btn-back .icon { font-size: 1.1rem; line-height: 1; }
+.btn-back .text { font-size: 1rem; }
 
-/* 중앙 헤더 그룹 */
+/* Header */
 .header-group {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 8px; /* 🔎 살짝 키움 */
 }
-
 .header-title {
-  background: rgba(255, 255, 255, 0.6);
-  backdrop-filter: blur(5px);
-  padding: 6px 25px;
-  border-radius: 30px;
-  font-weight: 800;
-  color: #555;
-  font-size: 1.2rem;
-  display: inline-block;
-}
-
-/* ⏳ 타이머 배지 스타일 */
-.timer-badge {
-  background: linear-gradient(90deg, #6a11cb 0%, #2575fc 100%);
-  color: white;
-  padding: 5px 15px;
-  border-radius: 20px;
-  font-size: 0.85rem;
   display: inline-flex;
   align-items: center;
-  animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-  0% { box-shadow: 0 0 0 0 rgba(106, 17, 203, 0.4); }
-  70% { box-shadow: 0 0 0 10px rgba(106, 17, 203, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(106, 17, 203, 0); }
-}
-
-.main-content { max-width: 600px; }
-
-/* 👑 TOP 3 카드 */
-.rank-card {
-  background: #ffffff;
-  border-radius: 25px;
-  padding: 20px 10px;
-  text-align: center;
-  box-shadow: 0 10px 25px rgba(255, 107, 107, 0.15);
-  transition: transform 0.3s ease;
-  border: 4px solid white;
-}
-.rank-card:hover { transform: translateY(-5px); }
-
-/* 1등 전용 */
-.rank-card.gold {
-  background: linear-gradient(180deg, #FFF9C4 0%, #FFFFFF 100%);
-  border: 4px solid #FFD700;
-  transform: scale(1.1);
-  z-index: 10;
-}
-.crown-icon { font-size: 3rem; margin-bottom: 5px; }
-.medal-badge { font-size: 2rem; margin-bottom: 5px; }
-
-.rank-name { font-size: 1rem; color: #444; margin-bottom: 4px; }
-.rank-score { font-weight: bold; color: #888; font-size: 0.9rem; }
-.rank-score.highlight { color: #FF6B6B; font-size: 1.1rem; }
-
-/* 📜 4위 이하 리스트 */
-.ranking-list-card {
-  background: rgba(255, 255, 255, 0.85);
-  border-radius: 30px;
+  gap: 10px;
+  padding: 10px 20px; /* 🔎 살짝 키움 */
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(15, 23, 42, 0.10);
   backdrop-filter: blur(10px);
 }
-
-.list-scroll-area {
-  max-height: 400px;
-  overflow-y: auto;
-  padding-right: 5px;
-}
-.list-scroll-area::-webkit-scrollbar { width: 6px; }
-.list-scroll-area::-webkit-scrollbar-thumb {
-  background-color: #FFB5B5;
-  border-radius: 10px;
-}
-
-.rank-row {
-  background: white;
-  border-radius: 15px;
-  box-shadow: 0 2px 5px rgba(0,0,0,0.03);
-  transition: all 0.2s;
-  border: 1px solid transparent;
-}
-.rank-row:hover {
-  transform: scale(1.02);
-  box-shadow: 0 5px 10px rgba(0,0,0,0.05);
+.header-title .emoji { font-size: 1.15rem; }
+.title-text {
+  font-family: Orbitron, Pretendard, sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  background: linear-gradient(90deg, rgba(15,23,42,0.95), rgba(108,99,255,0.95), rgba(15,23,42,0.95));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-size: 1.05rem; /* 🔎 살짝 키움 */
 }
 
-.rank-row.my-rank-row {
-  border: 2px solid #FF6B6B;
-  background-color: #FFF0F0;
-}
-
-.rank-circle {
-  width: 30px;
-  height: 30px;
-  background: #EEE;
-  border-radius: 50%;
-  display: flex;
+/* Timer badge */
+.timer-badge {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-weight: bold;
-  color: #777;
+  padding: 10px 16px; /* 🔎 살짝 키움 */
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.70);
+  color: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
   font-size: 0.9rem;
 }
 
-.score-pill {
-  background: #F3F4F6;
-  padding: 5px 12px;
-  border-radius: 20px;
-  font-size: 0.85rem;
-  font-weight: bold;
-  color: #555;
+/* ===== Main content ===== */
+.main-content {
+  position: relative;
+  z-index: 4;
+
+  /* ✅ 가운데 요소 "확대" 핵심: max-width 증가 */
+  max-width: 980px;
+
+  /* ✅ 상단/하단 여백 조금 더 */
+  padding-bottom: 26px;
 }
 
-.empty-state {
-  background: rgba(255,255,255,0.5);
-  padding: 40px;
+/* Loading */
+.loading-wrap .spinner-border {
+  color: rgba(15, 23, 42, 0.65);
+}
+
+/* ===== Glass base ===== */
+.glass {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
+}
+
+/* ===== TOP 3 cards ===== */
+.rank-card {
+  border-radius: 30px;         /* 🔎 조금 더 둥글게 */
+  padding: 26px 14px;          /* 🔎 카드 자체 확대 */
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.rank-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.12);
+}
+
+.rank-card::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 32px;
+  padding: 2px;
+  background: linear-gradient(135deg,
+    rgba(255, 122, 182, 0.55),
+    rgba(108, 99, 255, 0.45),
+    rgba(129, 236, 236, 0.45)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.rank-badge {
+  font-size: 2.05rem;          /* 🔎 뱃지 확대 */
+  margin-bottom: 10px;
+  filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.10));
+}
+.rank-badge.crown {
+  font-size: 2.7rem;           /* 🔎 왕관 확대 */
+  margin-bottom: 8px;
+}
+
+.rank-name {
+  font-size: 1.08rem;          /* 🔎 텍스트 확대 */
+  color: rgba(15, 23, 42, 0.88);
+  margin-bottom: 6px;
+}
+.rank-score {
+  font-weight: 800;
+  color: rgba(15, 23, 42, 0.55);
+  font-size: 1rem;
+}
+.rank-score.highlight {
+  color: rgba(15, 23, 42, 0.88);
+  font-size: 1.15rem;          /* 🔎 1등 점수 강조 확대 */
+}
+
+/* rank accents */
+.rank-card.gold {
+  transform: scale(1.08);      /* 🔎 1등 카드 더 키움 */
+  z-index: 3;
+}
+.rank-card.gold::before {
+  opacity: 0.85;
+  background: linear-gradient(135deg,
+    rgba(255, 215, 0, 0.70),
+    rgba(255, 122, 182, 0.55),
+    rgba(108, 99, 255, 0.55)
+  );
+}
+.rank-card.silver::before {
+  background: linear-gradient(135deg,
+    rgba(200, 220, 255, 0.70),
+    rgba(185, 185, 185, 0.45),
+    rgba(129, 236, 236, 0.45)
+  );
+}
+.rank-card.bronze::before {
+  background: linear-gradient(135deg,
+    rgba(205, 127, 50, 0.65),
+    rgba(255, 122, 182, 0.40),
+    rgba(108, 99, 255, 0.40)
+  );
+}
+
+/* ===== List card ===== */
+.ranking-list-card {
   border-radius: 30px;
+}
+.section-title {
+  font-family: Orbitron, Pretendard, sans-serif;
+  letter-spacing: 0.4px;
+  color: rgba(15, 23, 42, 0.80);
+  font-size: 1.15rem; /* 🔎 섹션 타이틀 확대 */
+}
+
+/* Scroll area */
+.list-scroll-area {
+  max-height: 520px;           /* 🔎 리스트 영역도 조금 확대 */
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.list-scroll-area::-webkit-scrollbar { width: 7px; }
+.list-scroll-area::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+  border-radius: 999px;
+}
+.list-scroll-area::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Rows */
+.rank-row {
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 18px;         /* 🔎 조금 더 둥글게 */
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.rank-row:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.09);
+  border-color: rgba(108, 99, 255, 0.18);
+}
+.rank-row .name {
+  color: rgba(15, 23, 42, 0.82);
+  max-width: 320px;            /* 🔎 넓혀서 더 시원하게 */
+  font-size: 1.02rem;          /* 🔎 이름 확대 */
+}
+
+/* My row highlight */
+.rank-row.my-rank-row {
+  border: 1px solid rgba(108, 99, 255, 0.35);
+  box-shadow: 0 18px 50px rgba(108, 99, 255, 0.14);
+  background: rgba(108, 99, 255, 0.08);
+}
+
+.rank-circle {
+  width: 38px;                 /* 🔎 랭크 동그라미 확대 */
+  height: 38px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  color: rgba(15, 23, 42, 0.70);
+  background: rgba(15, 23, 42, 0.06);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  font-size: 0.95rem;
+}
+
+.score-pill {
+  background: rgba(15, 23, 42, 0.08);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  color: rgba(15, 23, 42, 0.74);
+  padding: 8px 14px;           /* 🔎 pill 확대 */
+  border-radius: 999px;
+  font-size: 0.95rem;
+  font-weight: 900;
+}
+
+/* Empty state */
+.empty-state {
+  border-radius: 28px;
+  padding: 38px 22px;
+}
+
+/* Responsive small tweaks */
+@media (max-width: 576px) {
+  .nav-spacer { width: 56px; }
+  .btn-back { padding: 10px 12px; }
+  .title-text { font-size: 0.98rem; }
+  .rank-row .name { max-width: 180px; }
+  .main-content { max-width: 92vw; } /* 모바일에서는 자연스럽게 */
 }
 </style>
