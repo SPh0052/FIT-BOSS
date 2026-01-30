@@ -80,6 +80,7 @@ class Sport(Base):
 
     # 운동 명칭: 예) "Squat", "PushUp", "Plank" 등
     name = Column(String(20), nullable=False)
+    sports_part_name = Column(String(50), nullable=False)
 
     # [관계 설정]
     # Sport(1) : HealthLog(N) -> 하나의 운동 종목은 여러 기록에 참조됨
@@ -167,7 +168,8 @@ class HealthLog(Base):
     plan_achieved = Column(Float, nullable=False, default=0.0)
     exercise_goal = Column(String(255), nullable=True)
     exercise_goal_time = Column(Time, nullable=True)
-
+    muscle_activity = Column(Integer, nullable=True,default=0)
+    
     # 관계 설정
     user = relationship("User", back_populates="health_logs")
     sport = relationship("Sport", back_populates="health_logs")
