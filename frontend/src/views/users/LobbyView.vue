@@ -11,8 +11,7 @@
     <!-- Top Nav -->
     <header class="topbar">
       <div class="brand">
-        <span class="brand-icon">⚡</span>
-        <span class="brand-text">FIT-BOSS</span>
+        <img :src="brandLogo" alt="FIT-BOSS" class="brand-logo" />
       </div>
 
       <div class="topbar-right">
@@ -159,6 +158,7 @@
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
+import brandLogo from '/src/assets/fit-boss-logo.png';
 
 const router = useRouter();
 
@@ -316,8 +316,13 @@ onMounted(async () => {
 }
 
 @keyframes meshMove {
-  0% { background-position: 0% 0%; }
-  100% { background-position: 100% 100%; }
+  0% {
+    background-position: 0% 0%;
+  }
+
+  100% {
+    background-position: 100% 100%;
+  }
 }
 
 .floating-particles {
@@ -336,8 +341,13 @@ onMounted(async () => {
 }
 
 @keyframes floatParticle {
-  from { transform: translateY(0) rotate(0deg); }
-  to { transform: translateY(-110vh) rotate(360deg); }
+  from {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  to {
+    transform: translateY(-110vh) rotate(360deg);
+  }
 }
 
 /* Topbar */
@@ -363,7 +373,10 @@ onMounted(async () => {
   user-select: none;
 }
 
-.brand-icon { font-size: 1.4rem; }
+.brand-icon {
+  font-size: 1.4rem;
+}
+
 .brand-text {
   font-family: 'Orbitron', sans-serif;
   font-weight: 900;
@@ -393,8 +406,14 @@ onMounted(async () => {
   font-weight: 700;
 }
 
-.user-name { font-weight: 900; }
-.user-suffix { opacity: 0.8; font-weight: 700; }
+.user-name {
+  font-weight: 900;
+}
+
+.user-suffix {
+  opacity: 0.8;
+  font-weight: 700;
+}
 
 .btn-outline {
   padding: 9px 14px;
@@ -406,6 +425,7 @@ onMounted(async () => {
   cursor: pointer;
   transition: 0.25s ease;
 }
+
 .btn-outline:hover {
   transform: translateY(-2px);
   background: rgba(255, 255, 255, 0.2);
@@ -455,7 +475,12 @@ onMounted(async () => {
   display: inline-block;
   animation: spin 3s linear infinite;
 }
-@keyframes spin { 100% { transform: rotate(360deg); } }
+
+@keyframes spin {
+  100% {
+    transform: rotate(360deg);
+  }
+}
 
 .hero-title {
   margin: 14px 0 6px;
@@ -478,9 +503,9 @@ onMounted(async () => {
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.85) 50%,
-    transparent 100%);
+      transparent 0%,
+      rgba(255, 255, 255, 0.85) 50%,
+      transparent 100%);
   background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
@@ -489,7 +514,9 @@ onMounted(async () => {
 }
 
 @keyframes shimmer {
-  to { background-position: 200% center; }
+  to {
+    background-position: 200% center;
+  }
 }
 
 .hero-sub {
@@ -574,7 +601,8 @@ onMounted(async () => {
   gap: 10px;
 }
 
-.btn-primary, .btn-secondary {
+.btn-primary,
+.btn-secondary {
   border-radius: 18px;
   padding: 12px 12px;
   border: 2px solid rgba(255, 255, 255, 0.35);
@@ -597,7 +625,8 @@ onMounted(async () => {
   color: #1b1b2e;
 }
 
-.btn-primary:hover, .btn-secondary:hover {
+.btn-primary:hover,
+.btn-secondary:hover {
   transform: translateY(-2px) scale(1.01);
 }
 
@@ -693,10 +722,23 @@ onMounted(async () => {
   border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
-.badge-danger { background: linear-gradient(45deg, #ff416c, #ff4b2b); }
-.badge-mint   { background: linear-gradient(45deg, #00b09b, #96c93d); }
-.badge-gold   { background: linear-gradient(45deg, #f7971e, #ffd200); color: #1b1b2e; }
-.badge-green  { background: linear-gradient(45deg, #4facfe, #00f2fe); color: #1b1b2e; }
+.badge-danger {
+  background: linear-gradient(45deg, #ff416c, #ff4b2b);
+}
+
+.badge-mint {
+  background: linear-gradient(45deg, #00b09b, #96c93d);
+}
+
+.badge-gold {
+  background: linear-gradient(45deg, #f7971e, #ffd200);
+  color: #1b1b2e;
+}
+
+.badge-green {
+  background: linear-gradient(45deg, #4facfe, #00f2fe);
+  color: #1b1b2e;
+}
 
 .card-danger::before,
 .card-mint::before,
@@ -710,10 +752,21 @@ onMounted(async () => {
   transform: rotate(12deg);
 }
 
-.card-danger::before { background: radial-gradient(circle, rgba(255, 65, 108, 0.8), transparent 60%); }
-.card-mint::before   { background: radial-gradient(circle, rgba(0, 176, 155, 0.75), transparent 60%); }
-.card-gold::before   { background: radial-gradient(circle, rgba(255, 210, 0, 0.65), transparent 60%); }
-.card-green::before  { background: radial-gradient(circle, rgba(79, 172, 254, 0.75), transparent 60%); }
+.card-danger::before {
+  background: radial-gradient(circle, rgba(255, 65, 108, 0.8), transparent 60%);
+}
+
+.card-mint::before {
+  background: radial-gradient(circle, rgba(0, 176, 155, 0.75), transparent 60%);
+}
+
+.card-gold::before {
+  background: radial-gradient(circle, rgba(255, 210, 0, 0.65), transparent 60%);
+}
+
+.card-green::before {
+  background: radial-gradient(circle, rgba(79, 172, 254, 0.75), transparent 60%);
+}
 
 /* Spinner */
 .spinner {
@@ -725,7 +778,12 @@ onMounted(async () => {
   display: inline-block;
   animation: spin2 0.9s linear infinite;
 }
-@keyframes spin2 { to { transform: rotate(360deg); } }
+
+@keyframes spin2 {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 /* Footer */
 .footer {
@@ -752,21 +810,74 @@ onMounted(async () => {
 }
 
 @keyframes blink {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.55; transform: scale(0.85); }
+
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
 }
 
 /* Responsive */
 @media (max-width: 980px) {
-  .hero { grid-template-columns: 1fr; }
-  .hero-actions { grid-template-columns: 1fr; }
-  .grid { grid-template-columns: 1fr; }
-  .hero-title { font-size: 2.2rem; }
+  .hero {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-title {
+    font-size: 2.2rem;
+  }
 }
 
 @media (max-width: 520px) {
-  .topbar { padding: 14px 14px; }
-  .brand-text { font-size: 1.05rem; }
-  .user-pill { display: none; }
+  .topbar {
+    padding: 14px 14px;
+  }
+
+  .brand-text {
+    font-size: 1.05rem;
+  }
+
+  .user-pill {
+    display: none;
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  /* baseline -> center */
+  gap: 20px;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* ✅ 추가 */
+.brand-logo {
+  height: 50px;
+  /* 기존 텍스트 로고 높이감에 맞춤 */
+  width: auto;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 10px rgba(106, 17, 203, 0.35));
+}
+
+@media (max-width: 520px) {
+  .brand-logo {
+    height: 22px;
+  }
 }
 </style>

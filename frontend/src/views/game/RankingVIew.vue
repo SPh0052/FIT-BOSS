@@ -131,6 +131,9 @@ const API_BASE_URL = isLocalTest
 
 const formatScore = (val) => {
   if (val === undefined || val === null) return 0;
+  if(typeof val === 'number'){
+    return val.toLocaleString();
+  }
   return Number(val).toLocaleString();
 };
 
