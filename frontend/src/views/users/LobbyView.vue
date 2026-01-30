@@ -1,100 +1,156 @@
 <template>
-  <div class="lobby-page">
-    <nav class="navbar navbar-dark bg-transparent px-4 py-3">
-      <div class="container-fluid d-flex justify-content-between align-items-center">
-        <a class="navbar-brand fw-bold fst-italic fs-3 text-shadow" href="#">
-          ⚡ FIT-BOSS
-        </a>
-        <div class="d-flex align-items-center gap-3">
-          <div
-            class="user-badge text-white px-3 py-1 rounded-pill bg-opacity-25 bg-black border border-light border-opacity-25">
-            <span class="me-2">👤</span>
-            <span class="fw-bold">{{ userName }}</span> 님
-          </div>
-          <button @click="handleLogout" class="btn btn-sm btn-outline-light rounded-pill px-3">
-            로그아웃
-          </button>
-        </div>
-      </div>
-    </nav>
-
-    <div class="container py-5 h-75 d-flex flex-column justify-content-center">
-      <div class="row g-4 align-items-center">
-
-        <div class="col-md-5 animate-slide-right">
-          <div class="card profile-card text-white border-0 shadow-lg h-100">
-            <div class="card-body text-center p-5">
-              <div class="avatar-circle mb-4 mx-auto">
-                <img
-                  src="data:image/jpeg;base64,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"
-                  alt="Avatar" width="120">
-              </div>
-              <h2 class="fw-bold mb-1">{{ userName }}</h2>
-              <p class="text-white-50 mb-4">오늘도 몬스터를 물리치러 가볼까요?</p>
-
-              <div class="row g-2">
-                <div class="col-6">
-                  <div class="stat-box p-2 rounded">
-                    <small class="d-block text-uppercase opacity-75">Total Kcal</small>
-                    <strong class="fs-4">0</strong>
-                  </div>
-                </div>
-                <div class="col-6">
-                  <div class="stat-box p-2 rounded">
-                    <small class="d-block text-uppercase opacity-75">Battles</small>
-                    <strong class="fs-4">0</strong>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-md-7 animate-slide-left">
-          <div class="row g-3">
-
-            <div class="col-12">
-              <div class="card game-mode-card boss-mode text-white border-0 shadow" @click="startGame">
-                <div class="card-body p-4 d-flex align-items-center justify-content-between">
-                  <div>
-                    <h5 class="badge bg-danger mb-2">MAIN BATTLE</h5>
-                    <h1 class="display-5 fw-bold mb-1">BOSS RAID</h1>
-                    <p class="mb-0 opacity-75">
-                      {{ isLoading ? '게임 실행 준비 중...' : '클릭하여 게임 시작 (PC 클라이언트)' }}
-                    </p>
-                  </div>
-                  <div class="icon-area display-1">
-                    <span v-if="isLoading" class="spinner-border text-light" role="status"></span>
-                    <span v-else>⚔️</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="col-md-6">
-              <div class="card game-mode-card rank-mode text-white border-0 shadow">
-                <div class="card-body p-4">
-                  <div class="fs-1 mb-2">🏆</div>
-                  <h4 class="fw-bold">Ranking</h4>
-                  <p class="small opacity-75 mb-0">전체 랭킹 확인하기</p>
-                </div>
-              </div>
-            </div>
-
-            <div class="col-md-6">
-              <div class="card game-mode-card history-mode text-white border-0 shadow" @click="goToMyPage">
-                <div class="card-body p-4">
-                  <div class="fs-1 mb-2">📊</div>
-                  <h4 class="fw-bold">My Log / Status</h4>
-                  <p class="small opacity-75 mb-0">내 정보 및 기록 보기</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      </div>
+  <div class="lobby-wrap">
+    <!-- Background -->
+    <div class="floating-particles">
+      <span v-for="n in 14" :key="n" class="particle" :style="getParticleStyle(n)"></span>
     </div>
+    <div class="bright-background">
+      <div class="mesh-gradient"></div>
+    </div>
+
+    <!-- Top Nav -->
+    <header class="topbar">
+      <div class="brand">
+        <img :src="brandLogo" alt="FIT-BOSS" class="brand-logo" />
+      </div>
+
+      <div class="topbar-right">
+        <div class="user-pill">
+          <span class="user-icon">👤</span>
+          <span class="user-name">{{ userName }}</span>
+          <span class="user-suffix">님</span>
+        </div>
+
+        <button class="btn-outline" @click="handleLogout">로그아웃</button>
+      </div>
+    </header>
+
+    <!-- Main -->
+    <main class="content">
+      <!-- Hero -->
+      <section class="hero glass">
+        <div class="hero-left">
+          <div class="system-status">
+            <span class="status-icon">✨</span>
+            <span class="typing-text">{{ typingText }}</span>
+          </div>
+
+          <h1 class="hero-title">
+            <span class="shimmer" data-text="READY TO PLAY?">READY TO PLAY?</span>
+          </h1>
+
+          <p class="hero-sub">
+            오늘도 현실 운동으로 보스를 무너뜨릴 준비가 되셨나요?
+          </p>
+
+          <div class="hero-meta">
+            <div class="meta-card">
+              <small>Total Kcal</small>
+              <strong>0</strong>
+            </div>
+            <div class="meta-card">
+              <small>Battles</small>
+              <strong>0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-right">
+          <div class="hero-tip">
+            <div class="tip-icon">🧭</div>
+            <div class="tip-text">
+              <div class="tip-title">빠른 시작 안내</div>
+              <div class="tip-desc">
+                <b>게임모드</b>는 PC 클라이언트로 실행됩니다.<br />
+                <b>Muscle Sync</b>로 정확도를 먼저 올려보세요.
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <button class="btn-primary" @click="router.push('/muscle-sync')">
+              <span class="btn-ico">🧠</span>
+              <span>Muscle Sync</span>
+            </button>
+            <button class="btn-secondary" @click="router.push('/mypage')">
+              <span class="btn-ico">📊</span>
+              <span>My Log / Status</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Mode Cards -->
+      <section class="grid">
+        <!-- Game Mode (기존 Boss Raid) -->
+        <article class="mode-card glass card-danger" @click="startGame">
+          <div class="card-head">
+            <span class="badge badge-danger">GAME MODE</span>
+            <span class="card-icon">
+              <span v-if="isLoading" class="spinner" aria-label="loading"></span>
+              <span v-else>⚔️</span>
+            </span>
+          </div>
+          <h2 class="card-title">게임모드</h2>
+          <p class="card-desc">
+            {{ isLoading ? '게임 실행 준비 중...' : '클릭하여 게임 시작 (PC 클라이언트)' }}
+          </p>
+          <div class="card-foot">
+            <span class="pill">fitboss://start</span>
+            <span class="arrow">→</span>
+          </div>
+        </article>
+
+        <!-- Personal Fitness Mode (더미) -->
+        <article class="mode-card glass card-mint" @click="startPersonalFitness">
+          <div class="card-head">
+            <span class="badge badge-mint">SOLO TRAINING</span>
+            <span class="card-icon">🏋️</span>
+          </div>
+          <h2 class="card-title">개인 피트니스 모드</h2>
+          <p class="card-desc">
+            혼자 운동 루틴을 수행하고 기록을 쌓아보세요. (더미 버튼)
+          </p>
+          <div class="card-foot">
+            <span class="pill">Coming soon</span>
+            <span class="arrow">→</span>
+          </div>
+        </article>
+
+        <!-- Ranking -->
+        <article class="mode-card glass card-gold" @click="router.push('/rank')">
+          <div class="card-head">
+            <span class="badge badge-gold">RANKING</span>
+            <span class="card-icon">🏆</span>
+          </div>
+          <h2 class="card-title">Ranking</h2>
+          <p class="card-desc">전체 랭킹을 확인하고 상위권에 도전해 보세요.</p>
+          <div class="card-foot">
+            <span class="pill">Leaderboard</span>
+            <span class="arrow">→</span>
+          </div>
+        </article>
+
+        <!-- My Log -->
+        <article class="mode-card glass card-green" @click="goToMyPage">
+          <div class="card-head">
+            <span class="badge badge-green">MY PAGE</span>
+            <span class="card-icon">📈</span>
+          </div>
+          <h2 class="card-title">My Log / Status</h2>
+          <p class="card-desc">내 기록 및 상태를 확인하고 변화 추이를 살펴보세요.</p>
+          <div class="card-foot">
+            <span class="pill">Profile & Logs</span>
+            <span class="arrow">→</span>
+          </div>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <span class="footer-dot"></span>
+        <span class="footer-text">SYSTEM ONLINE · READY</span>
+      </footer>
+    </main>
   </div>
 </template>
 
@@ -102,26 +158,56 @@
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
+import brandLogo from '/src/assets/fit-boss-logo.png';
+import Swal from 'sweetalert2';
 
 const router = useRouter();
+
 const userName = ref('Player');
-const myUserId = ref(null);      // [추가] 내 진짜 DB ID를 저장할 변수
+const myUserId = ref(null);
 const isLoading = ref(false);
 
-// [환경 설정] 로컬 테스트 시 true, 배포 시 false로 바꾸면 됩니다.
-const isLocalTest = true; 
-const API_BASE_URL = isLocalTest 
-    ? "http://localhost:8000/api/v1" 
-    : "https://i14e102.p.ssafy.io/api/v1";
+// 로컬/배포
+const isLocalTest = false;
+const API_BASE_URL = isLocalTest
+  ? "http://localhost:8000/api/v1"
+  : "https://i14e102.p.ssafy.io/api/v1";
 
-// [기능 1] 로그아웃
-const handleLogout = () => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    router.replace('/');
+// 타이핑 텍스트
+const typingText = ref('');
+const fullText = "SYSTEM READY! WELCOME BACK, CHALLENGER!";
+let i = 0;
+
+const typeWriter = () => {
+  if (i < fullText.length) {
+    typingText.value += fullText.charAt(i);
+    i++;
+    setTimeout(typeWriter, 35);
+  }
 };
 
-// [기능 2] 게임 시작 (422 오류 해결 핵심 로직)
+// 파티클 스타일
+const getParticleStyle = () => {
+  const size = Math.random() * 5 + 2;
+  return {
+    left: `${Math.random() * 100}%`,
+    top: `${Math.random() * 100}%`,
+    width: `${size}px`,
+    height: `${size}px`,
+    animationDelay: `${Math.random() * 5}s`,
+    animationDuration: `${Math.random() * 10 + 10}s`,
+    opacity: Math.random() * 0.5 + 0.15
+  };
+};
+
+// 로그아웃
+const handleLogout = () => {
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
+  router.replace('/');
+};
+
+// 게임 시작 (딥링크)
 const startGame = () => {
   if (isLoading.value) return;
   isLoading.value = true;
@@ -133,24 +219,11 @@ const startGame = () => {
     return;
   }
 
-  // 1. 프로토콜 문자열 생성
-  // const scheme = `fitboss://token=${token}`; 
+  // 토큰만 실어서 실행
+  const scheme = `fitboss://start?token=${token}`;
+  window.location.href = scheme;
 
-  const bossId = 1;   // TODO: 나중에 선택 UI 붙이면 선택값
-const sportsId = 1; // TODO: 나중에 선택 UI 붙이면 선택값
-
-const scheme = `fitboss://token=${encodeURIComponent(token)}&user_id=${myUserId.value}&boss_id=${bossId}&sports_id=${sportsId}`;
-
-  // 2. iframe을 생성하여 부드럽게 호출 (다운로드 페이지 납치 방지)
-  const iframe = document.createElement('iframe');
-  iframe.style.display = 'none';
-  iframe.src = scheme;
-  document.body.appendChild(iframe);
-
-  // 3. 잠시 후 iframe 제거
-  setTimeout(() => document.body.removeChild(iframe), 1000);
-
-  // 4. 설치 확인 타이머 (시간 5초)
+  // 설치 확인 타이머
   setTimeout(() => {
     // 팝업이 떠서 사용자가 '열기'를 누르면 브라우저 포커스가 사라짐(hidden)
     if (!document.hidden) {
@@ -161,121 +234,656 @@ const scheme = `fitboss://token=${encodeURIComponent(token)}&user_id=${myUserId.
   }, 5000);
 };
 
-// [기능 3] 마이페이지 이동
+// 더미: 개인 피트니스 모드
+const startPersonalFitness = () => {
+  alert("개인 피트니스 모드는 현재 더미 버튼입니다. (추후 연결 예정)");
+};
+
+// 마이페이지
 const goToMyPage = () => {
   router.push('/mypage');
 };
 
-// [기능 4] 초기 데이터 로드 (내 ID 미리 확보)
+// 초기 유저 정보 로드
 onMounted(async () => {
+  typeWriter();
+
   const token = localStorage.getItem('accessToken');
   if (!token) {
-    alert("로그인이 필요합니다.");
+    await Swal.fire({
+      icon: 'warning',
+      title: '로그인 필요',
+      text: '로그인 후 이용해주세요!'
+    });
     router.replace('/');
     return;
   }
 
   try {
-    // 내 프로필 정보를 가져와서 user_id를 저장합니다.
     const res = await axios.get(`${API_BASE_URL}/users/me/profile`, {
       headers: { Authorization: `Bearer ${token}` }
     });
     userName.value = res.data.user_name || 'Player';
-    myUserId.value = res.data.user_id; // [중요] 나중에 POST 시 사용할 ID
-    
+    myUserId.value = res.data.user_id;
   } catch (e) {
     console.error("유저 정보 로드 실패", e);
   }
 });
 </script>
+
 <style scoped>
-/* 기존 스타일 그대로 유지 */
-.lobby-page {
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Pretendard:wght@300;400;600;700;800&display=swap');
+
+:global(:root) {
+  --primary-color: #6a11cb;
+  --secondary-color: #2575fc;
+  --accent-color: #ff0080;
+  --text-color-dark: #151526;
+  --text-color-light: #ffffff;
+  --glass-bg: rgba(255, 255, 255, 0.22);
+  --glass-border: rgba(255, 255, 255, 0.42);
+}
+
+.lobby-wrap {
   min-height: 100vh;
-  background: linear-gradient(135deg, #1e3c72 0%, #2a5298 50%, #667eea 100%);
-  color: white;
+  width: 100%;
+  position: relative;
   overflow-x: hidden;
+  font-family: 'Pretendard', sans-serif;
+  color: var(--text-color-dark);
 }
 
-.text-shadow {
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+/* Background */
+.bright-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(135deg, #f6d365 0%, #fda085 100%);
 }
 
-.profile-card {
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(15px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 20px;
+.mesh-gradient {
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background-image:
+    radial-gradient(at 40% 20%, hsla(28, 100%, 74%, 1) 0px, transparent 50%),
+    radial-gradient(at 80% 0%, hsla(189, 100%, 56%, 1) 0px, transparent 50%),
+    radial-gradient(at 0% 50%, hsla(355, 100%, 93%, 1) 0px, transparent 50%),
+    radial-gradient(at 80% 50%, hsla(340, 100%, 76%, 1) 0px, transparent 50%),
+    radial-gradient(at 0% 100%, hsla(22, 100%, 77%, 1) 0px, transparent 50%),
+    radial-gradient(at 80% 100%, hsla(242, 100%, 70%, 1) 0px, transparent 50%),
+    radial-gradient(at 0% 0%, hsla(343, 100%, 76%, 1) 0px, transparent 50%);
+  background-size: 150% 150%;
+  animation: meshMove 18s ease infinite alternate;
+  opacity: 0.85;
+  filter: blur(90px);
 }
 
-.avatar-circle {
-  width: 120px;
-  height: 120px;
+@keyframes meshMove {
+  0% {
+    background-position: 0% 0%;
+  }
+
+  100% {
+    background-position: 100% 100%;
+  }
+}
+
+.floating-particles {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.particle {
+  position: absolute;
   background: white;
   border-radius: 50%;
-  padding: 5px;
-  overflow: hidden;
-  border: 4px solid #a1c4fd;
+  box-shadow: 0 0 10px 2px rgba(255, 255, 255, 0.35);
+  animation: floatParticle linear infinite;
 }
 
-.stat-box {
-  background: rgba(0, 0, 0, 0.2);
+@keyframes floatParticle {
+  from {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  to {
+    transform: translateY(-110vh) rotate(360deg);
+  }
 }
 
-.game-mode-card {
-  border-radius: 20px;
+/* Topbar */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 22px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   cursor: pointer;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  user-select: none;
+}
+
+.brand-icon {
+  font-size: 1.4rem;
+}
+
+.brand-text {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  letter-spacing: 1px;
+  font-size: 1.2rem;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(106, 17, 203, 0.35);
+}
+
+.topbar-right {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #1b1b2e;
+  font-weight: 700;
+}
+
+.user-name {
+  font-weight: 900;
+}
+
+.user-suffix {
+  opacity: 0.8;
+  font-weight: 700;
+}
+
+.btn-outline {
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 0.25s ease;
+}
+
+.btn-outline:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Content */
+.content {
+  position: relative;
+  z-index: 10;
+  padding: 18px 18px 28px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.glass {
+  background: var(--glass-bg);
+  border: 2px solid var(--glass-border);
+  border-radius: 28px;
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.08);
+}
+
+/* Hero */
+.hero {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  gap: 18px;
+  padding: 22px;
+  margin-top: 10px;
+}
+
+.system-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 800;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: var(--primary-color);
+}
+
+.status-icon {
+  display: inline-block;
+  animation: spin 3s linear infinite;
+}
+
+@keyframes spin {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.hero-title {
+  margin: 14px 0 6px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 2.6rem;
+  line-height: 1.08;
+  color: #fff;
+  text-shadow: 0 6px 18px rgba(106, 17, 203, 0.25);
+}
+
+.shimmer {
+  position: relative;
+  display: inline-block;
+  color: #ffffff;
+  letter-spacing: -1px;
+}
+
+.shimmer::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.85) 50%,
+      transparent 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.6s linear infinite;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: 200% center;
+  }
+}
+
+.hero-sub {
+  margin: 0;
+  color: rgba(21, 21, 38, 0.72);
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.hero-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.meta-card {
+  background: rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 18px;
+  padding: 12px 14px;
+}
+
+.meta-card small {
+  display: block;
+  font-family: 'Orbitron', sans-serif;
+  letter-spacing: 1px;
+  opacity: 0.7;
+  font-weight: 800;
+}
+
+.meta-card strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 1.6rem;
+  font-weight: 900;
+  color: #1b1b2e;
+}
+
+.hero-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.hero-tip {
+  display: flex;
+  gap: 12px;
+  padding: 14px 14px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.tip-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.35);
+  font-size: 1.2rem;
+}
+
+.tip-title {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+
+.tip-desc {
+  margin-top: 4px;
+  color: rgba(21, 21, 38, 0.75);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.hero-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.btn-primary,
+.btn-secondary {
+  border-radius: 18px;
+  padding: 12px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: 0.25s ease;
+}
+
+.btn-primary {
+  background: linear-gradient(45deg, var(--secondary-color), var(--primary-color));
+  color: #fff;
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.28);
+  color: #1b1b2e;
+}
+
+.btn-primary:hover,
+.btn-secondary:hover {
+  transform: translateY(-2px) scale(1.01);
+}
+
+.btn-ico {
+  font-size: 1.1rem;
+}
+
+/* Grid cards */
+.grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.mode-card {
+  padding: 18px 18px 16px;
+  border-radius: 26px;
+  cursor: pointer;
+  transition: 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275);
   overflow: hidden;
   position: relative;
 }
 
-.game-mode-card:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3) !important;
+.mode-card:hover {
+  transform: translateY(-6px) scale(1.01);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.12);
+  border-color: rgba(255, 255, 255, 0.6);
 }
 
-.boss-mode {
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.card-icon {
+  font-size: 1.8rem;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.12));
+}
+
+.card-title {
+  margin: 0;
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  font-size: 1.5rem;
+  color: #111126;
+}
+
+.card-desc {
+  margin: 6px 0 12px;
+  color: rgba(21, 21, 38, 0.72);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  opacity: 0.9;
+}
+
+.pill {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: rgba(21, 21, 38, 0.8);
+}
+
+.arrow {
+  font-weight: 900;
+  font-size: 1.2rem;
+  color: rgba(21, 21, 38, 0.7);
+}
+
+/* Badges */
+.badge {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  letter-spacing: 1px;
+  font-size: 0.75rem;
+  padding: 6px 10px;
+  border-radius: 999px;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.badge-danger {
   background: linear-gradient(45deg, #ff416c, #ff4b2b);
 }
 
-.rank-mode {
-  background: linear-gradient(45deg, #f7971e, #ffd200);
-}
-
-.history-mode {
+.badge-mint {
   background: linear-gradient(45deg, #00b09b, #96c93d);
 }
 
-.animate-slide-right {
-  animation: slideInRight 0.8s ease-out;
+.badge-gold {
+  background: linear-gradient(45deg, #f7971e, #ffd200);
+  color: #1b1b2e;
 }
 
-.animate-slide-left {
-  animation: slideInLeft 0.8s ease-out;
+.badge-green {
+  background: linear-gradient(45deg, #4facfe, #00f2fe);
+  color: #1b1b2e;
 }
 
-@keyframes slideInRight {
-  from {
-    opacity: 0;
-    transform: translateX(-30px);
-  }
+.card-danger::before,
+.card-mint::before,
+.card-gold::before,
+.card-green::before {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  opacity: 0.25;
+  filter: blur(40px);
+  transform: rotate(12deg);
+}
 
+.card-danger::before {
+  background: radial-gradient(circle, rgba(255, 65, 108, 0.8), transparent 60%);
+}
+
+.card-mint::before {
+  background: radial-gradient(circle, rgba(0, 176, 155, 0.75), transparent 60%);
+}
+
+.card-gold::before {
+  background: radial-gradient(circle, rgba(255, 210, 0, 0.65), transparent 60%);
+}
+
+.card-green::before {
+  background: radial-gradient(circle, rgba(79, 172, 254, 0.75), transparent 60%);
+}
+
+/* Spinner */
+.spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.55);
+  border-top-color: rgba(255, 255, 255, 0.15);
+  display: inline-block;
+  animation: spin2 0.9s linear infinite;
+}
+
+@keyframes spin2 {
   to {
-    opacity: 1;
-    transform: translateX(0);
+    transform: rotate(360deg);
   }
 }
 
-@keyframes slideInLeft {
-  from {
-    opacity: 0;
-    transform: translateX(30px);
+/* Footer */
+.footer {
+  margin-top: 16px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0 0;
+  color: rgba(21, 21, 38, 0.62);
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 800;
+  letter-spacing: 1px;
+  font-size: 0.85rem;
+}
+
+.footer-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #28a745;
+  box-shadow: 0 0 12px rgba(40, 167, 69, 0.7);
+  animation: blink 1.5s infinite;
+}
+
+@keyframes blink {
+
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
   }
 
-  to {
-    opacity: 1;
-    transform: translateX(0);
+  50% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
+}
+
+/* Responsive */
+@media (max-width: 980px) {
+  .hero {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-title {
+    font-size: 2.2rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar {
+    padding: 14px 14px;
+  }
+
+  .brand-text {
+    font-size: 1.05rem;
+  }
+
+  .user-pill {
+    display: none;
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  /* baseline -> center */
+  gap: 20px;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* ✅ 추가 */
+.brand-logo {
+  height: 50px;
+  /* 기존 텍스트 로고 높이감에 맞춤 */
+  width: auto;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 10px rgba(106, 17, 203, 0.35));
+}
+
+@media (max-width: 520px) {
+  .brand-logo {
+    height: 22px;
   }
 }
 </style>
