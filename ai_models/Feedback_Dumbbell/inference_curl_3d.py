@@ -81,8 +81,19 @@ def anomaly_predict(models, scalers, phase: str, feat_dict: dict):
 # =============================
 # 한국어 피드백 생성
 # =============================
+# 오류 우선순위 (가중치 기반)
+ERROR_PRIORITY = {
+    "spine_tilt": (1, 0.35, "상체가 뒤로 젖혀지며 반동을 사용합니다."),
+    "elbow_drift": (2, 0.25, "팔꿈치가 고정되지 않고 앞뒤로 움직입니다."),
+    "shoulder_hike": (3, 0.20, "무게를 들 때 어깨가 올라갑니다."),
+    "wrist_angle": (4, 0.12, "손목이 중립을 벗어나 꺾여 있습니다."),
+    "rom": (5, 0.08, "팔을 끝까지 접거나 펴지 않습니다."),
+    "anomaly": (6, 0.05, "비정상적인 자세가 감지되었습니다."),
+}
+
+
 def generate_feedback(rep_summaries, all_feats, all_flags, all_anomaly, phases, rep_ids):
-    """rep별 한국어 피드백 문자열 리스트"""
+    """rep별 한국어 피드백 문자열 리스트 (우선순위 최상위 1개만)"""
     feedback_lines = []
 
     total_reps = max(rep_ids) if rep_ids else 0
@@ -93,29 +104,63 @@ def generate_feedback(rep_summaries, all_feats, all_flags, all_anomaly, phases, 
         msgs = []
         msgs.append(f"[Rep {rid}] 각도 범위: {r.min_angle:.0f}° ~ {r.max_angle:.0f}°")
 
-        # ROM
-        if r.rom_ok is False:
-            if r.min_angle and r.min_angle > ROM_MAX_FLEX_BAD:
-                msgs.append(f"  - 수축 부족: 최소 {r.min_angle:.0f}° (목표: {ROM_MAX_FLEX_BAD:.0f}° 이하)")
-            if r.max_angle and r.max_angle < ROM_MAX_EXT_BAD:
-                msgs.append(f"  - 이완 부족: 최대 {r.max_angle:.0f}° (목표: {ROM_MAX_EXT_BAD:.0f}° 이상)")
+        # 오류 후보 수집 (우선순위, 가중치, 메시지)
+        error_candidates = []
 
-        # 규칙 기반 플래그
-        if r.elbow_drift_max and r.elbow_drift_max > ELBOW_DRIFT_MAX:
-            msgs.append(f"  - 팔꿈치가 움직입니다 (drift: {r.elbow_drift_max:.1f}, 허용: {ELBOW_DRIFT_MAX:.1f})")
-        if r.shoulder_hike_max and r.shoulder_hike_max > SHOULDER_HIKE_MAX:
-            msgs.append(f"  - 어깨가 올라갑니다 (hike: {r.shoulder_hike_max:.1f}, 허용: {SHOULDER_HIKE_MAX:.1f})")
-
-        # 이상 탐지 기반
+        # 1. spine_tilt (상체 반동) - 프레임별로 체크
         rep_frames = [i for i, rid2 in enumerate(rep_ids) if rid2 == rid]
+        spine_tilt_violations = 0
+        for i in rep_frames:
+            if phases[i] == "CURL" and all_feats[i].get("spine_tilt"):
+                if all_feats[i]["spine_tilt"] > SPINE_TILT_MAX:
+                    spine_tilt_violations += 1
+
+        if spine_tilt_violations > 0:
+            ratio = spine_tilt_violations / len(rep_frames)
+            priority, weight, msg = ERROR_PRIORITY["spine_tilt"]
+            error_candidates.append((priority, weight, f"  - {msg}"))
+
+        # 2. elbow_drift (팔꿈치 흔들림)
+        if r.elbow_drift_max and r.elbow_drift_max > ELBOW_DRIFT_MAX:
+            priority, weight, msg = ERROR_PRIORITY["elbow_drift"]
+            error_candidates.append((priority, weight, f"  - {msg}"))
+
+        # 3. shoulder_hike (어깨 으쓱)
+        if r.shoulder_hike_max and r.shoulder_hike_max > SHOULDER_HIKE_MAX:
+            priority, weight, msg = ERROR_PRIORITY["shoulder_hike"]
+            error_candidates.append((priority, weight, f"  - {msg}"))
+
+        # 4. wrist_angle (손목 꺾임)
+        if r.wrist_angle_min and r.wrist_angle_min < 155.0:
+            priority, weight, msg = ERROR_PRIORITY["wrist_angle"]
+            error_candidates.append((priority, weight, f"  - {msg}"))
+
+        # 5. ROM (가동범위 부족)
+        if r.rom_ok is False:
+            priority, weight, msg = ERROR_PRIORITY["rom"]
+            details = []
+            if r.min_angle and r.min_angle > ROM_MAX_FLEX_BAD:
+                details.append(f"수축 부족: 최소 {r.min_angle:.0f}°")
+            if r.max_angle and r.max_angle < ROM_MAX_EXT_BAD:
+                details.append(f"이완 부족: 최대 {r.max_angle:.0f}°")
+            if details:
+                error_candidates.append((priority, weight, f"  - {msg} ({', '.join(details)})"))
+            else:
+                error_candidates.append((priority, weight, f"  - {msg}"))
+
+        # 6. anomaly (이상 탐지)
         anomaly_count = sum(1 for i in rep_frames if all_anomaly[i][1] is True)
         anomaly_ratio = anomaly_count / len(rep_frames) if rep_frames else 0
-
         if anomaly_ratio > 0.3:
-            msgs.append(f"  - 비정상 자세 감지 (이상 프레임: {anomaly_count}/{len(rep_frames)}, {anomaly_ratio*100:.0f}%)")
+            priority, weight, msg = ERROR_PRIORITY["anomaly"]
+            error_candidates.append((priority, weight, f"  - {msg}"))
 
-        if len(msgs) == 1:
-            msgs.append("  정상")
+        # 우선순위가 가장 높은(숫자가 작은) 오류 하나만 선택
+        if error_candidates:
+            error_candidates.sort(key=lambda x: x[0])  # priority 기준 정렬
+            msgs.append(error_candidates[0][2])  # 최우선 메시지만 추가
+        else:
+            msgs.append("  완벽한 자세!")
 
         feedback_lines.extend(msgs)
         feedback_lines.append("")
