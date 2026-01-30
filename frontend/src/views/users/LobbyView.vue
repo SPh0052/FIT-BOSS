@@ -52,7 +52,21 @@
 
         <div class="col-md-7 animate-slide-left">
           <div class="row g-3">
-
+            <div class="col-12">
+              <div class="card game-mode-card sync-mode text-white border-0 shadow"
+                @click="router.push('/muscle-sync')">
+                <div class="card-body p-4 d-flex align-items-center justify-content-between">
+                  <div>
+                    <h5 class="badge bg-info mb-2">AI CALIBRATION</h5>
+                    <h1 class="display-5 fw-bold mb-1">MUSCLE SYNC</h1>
+                    <p class="mb-0 opacity-75">내 근육 신호를 AI에게 학습시키고 정확도를 높이세요.</p>
+                  </div>
+                  <div class="icon-area display-1">
+                    <span>🧠</span>
+                  </div>
+                </div>
+              </div>
+            </div>
             <div class="col-12">
               <div class="card game-mode-card boss-mode text-white border-0 shadow" @click="startGame">
                 <div class="card-body p-4 d-flex align-items-center justify-content-between">
@@ -109,16 +123,16 @@ const myUserId = ref(null);      // [추가] 내 진짜 DB ID를 저장할 변�
 const isLoading = ref(false);
 
 // [환경 설정] 로컬 테스트 시 true, 배포 시 false로 바꾸면 됩니다.
-const isLocalTest = false; 
-const API_BASE_URL = isLocalTest 
-    ? "http://localhost:8000/api/v1" 
-    : "https://i14e102.p.ssafy.io/api/v1";
+const isLocalTest = false;
+const API_BASE_URL = isLocalTest
+  ? "http://localhost:8000/api/v1"
+  : "https://i14e102.p.ssafy.io/api/v1";
 
 // [기능 1] 로그아웃
 const handleLogout = () => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    router.replace('/');
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
+  router.replace('/');
 };
 
 // [기능 2] 게임 시작 (422 오류 해결 핵심 로직)
@@ -167,7 +181,7 @@ onMounted(async () => {
     });
     userName.value = res.data.user_name || 'Player';
     myUserId.value = res.data.user_id; // [중요] 나중에 POST 시 사용할 ID
-    
+
   } catch (e) {
     console.error("유저 정보 로드 실패", e);
   }
@@ -262,5 +276,9 @@ onMounted(async () => {
     opacity: 1;
     transform: translateX(0);
   }
+}
+
+.sync-mode {
+  background: linear-gradient(45deg, #4facfe 0%, #00f2fe 100%);
 }
 </style>

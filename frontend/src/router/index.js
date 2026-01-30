@@ -6,6 +6,7 @@ import LobbyView from '../views/users/LobbyView.vue'
 import MyPageView from '../views/users/MyPageView.vue'
 import DownloadGuideView from '../views/game/DownloadGuideView.vue'
 import RankingVIew from '../views/game/RankingVIew.vue'
+import MuscleSyncView from '../views/health/MuscleSyncView.vue'
 
 
 const router = createRouter({
@@ -46,6 +47,11 @@ const router = createRouter({
             path: '/rank',
             name: 'rank',
             component: RankingVIew
+        },
+        {
+            path: '/muscle-sync',
+            name: 'MuscleSync',
+            component: MuscleSyncView
         }
     ]
 })
