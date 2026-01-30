@@ -7,6 +7,7 @@
 import { onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import axios from 'axios';
+import Swal from 'sweetalert2';
 
 const route = useRoute();
 const router = useRouter();
@@ -16,7 +17,11 @@ onMounted(async () => {
   const authCode = route.query.code;
 
   if (!authCode) {
-    alert("잘못된 접근입니다.");
+    await Swal.fire({
+      icon: 'error',
+      title: '잘못된 접근',
+      text: '다시 로그인해주세요.'
+    });
     router.replace('/'); // 코드가 없으면 로그인 화면으로 튕겨냄
     return;
   }
@@ -46,7 +51,11 @@ onMounted(async () => {
 
   } catch (error) {
     console.error("소셜 로그인 실패:", error);
-    alert("로그인 처리에 실패했습니다. 다시 시도해주세요.");
+    await Swal.fire({
+      icon: 'error',
+      title: '로그인 실패',
+      text: '로그인 처리에 실패했습니다. 다시 시도해주세요.'
+    });
     router.replace('/'); // 실패 시 로그인 화면으로 복귀
   }
 });

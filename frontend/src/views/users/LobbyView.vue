@@ -159,6 +159,7 @@ import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
 import brandLogo from '/src/assets/fit-boss-logo.png';
+import Swal from 'sweetalert2';
 
 const router = useRouter();
 
@@ -248,7 +249,11 @@ onMounted(async () => {
 
   const token = localStorage.getItem('accessToken');
   if (!token) {
-    alert("로그인이 필요합니다.");
+    await Swal.fire({
+      icon: 'warning',
+      title: '로그인 필요',
+      text: '로그인 후 이용해주세요!'
+    });
     router.replace('/');
     return;
   }

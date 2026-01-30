@@ -116,6 +116,7 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
+import Swal from 'sweetalert2';
 
 const router = useRouter();
 const rankings = ref([]);
@@ -230,7 +231,11 @@ const updateTimer = () => {
 onMounted(async () => {
   const token = localStorage.getItem('accessToken');
   if (!token) {
-    alert("로그인이 필요합니다.");
+    await Swal.fire({
+      icon: 'warning',
+      title: '로그인 필요',
+      text: '로그인 후 이용해주세요!'
+    });
     router.replace('/');
     return;
   }
