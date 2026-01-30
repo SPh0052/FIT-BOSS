@@ -268,6 +268,7 @@ pose = mp_pose.Pose(
 feature_buffer = deque(maxlen=SEQ_LEN)
 angles_history = deque(maxlen=3)
 emg_history = deque(maxlen=100)
+knee_angle_history = deque(maxlen=100)  # 무릎 각도 히스토리 (그래프용)
 
 
 # ========== 표시할 근육 (가장 정확한 근육군: 햄스트링) ==========
@@ -278,6 +279,80 @@ DISPLAY_MUSCLES = [
     (2, 'L_Ham', (100, 255, 100), 0.7853),    # BGR: 초록
     (3, 'R_Ham', (100, 200, 100), 0.8053),    # BGR: 진한 초록
 ]
+
+
+def compute_knee_angle_degrees(joints):
+    """무릎 각도 계산 (도 단위) - 양쪽 평균"""
+    l_hip = joints['L_Hip']
+    r_hip = joints['R_Hip']
+    l_knee = joints['L_Knee']
+    r_knee = joints['R_Knee']
+    l_ankle = joints['L_Ankle']
+    r_ankle = joints['R_Ankle']
+
+    # 왼쪽 무릎 각도
+    cos_l = compute_angle(l_hip, l_knee, l_ankle)
+    angle_l = np.degrees(np.arccos(cos_l))
+
+    # 오른쪽 무릎 각도
+    cos_r = compute_angle(r_hip, r_knee, r_ankle)
+    angle_r = np.degrees(np.arccos(cos_r))
+
+    return angle_l, angle_r, (angle_l + angle_r) / 2
+
+
+def create_angle_graph(angle_history, width=400, height=100):
+    """무릎 각도 실시간 그래프 생성"""
+    canvas = np.zeros((height, width, 3), dtype=np.uint8)
+    canvas[:] = (30, 30, 30)
+
+    # 제목
+    cv2.putText(canvas, 'Knee Angle (deg)', (10, 15),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
+
+    if len(angle_history) < 2:
+        return canvas
+
+    # 그래프 영역
+    margin_left = 40
+    margin_right = 10
+    margin_top = 25
+    margin_bottom = 20
+    graph_w = width - margin_left - margin_right
+    graph_h = height - margin_top - margin_bottom
+
+    # Y축 범위: 60도 ~ 180도
+    y_min, y_max = 60, 180
+
+    # 눈금선
+    for angle in [90, 120, 150, 180]:
+        y = margin_top + graph_h - int((angle - y_min) / (y_max - y_min) * graph_h)
+        cv2.line(canvas, (margin_left, y), (width - margin_right, y), (60, 60, 60), 1)
+        cv2.putText(canvas, f'{angle}', (5, y + 4),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.3, (120, 120, 120), 1)
+
+    # 그래프 그리기
+    angles = list(angle_history)
+    n = len(angles)
+    points = []
+
+    for i, angle in enumerate(angles):
+        x = margin_left + int(i / (len(angle_history) - 1 if len(angle_history) > 1 else 1) * graph_w)
+        y = margin_top + graph_h - int((angle - y_min) / (y_max - y_min) * graph_h)
+        y = np.clip(y, margin_top, margin_top + graph_h)
+        points.append((x, y))
+
+    # 선 그리기
+    for i in range(len(points) - 1):
+        cv2.line(canvas, points[i], points[i + 1], (0, 255, 255), 2)
+
+    # 현재 값 표시
+    if angles:
+        current = angles[-1]
+        cv2.putText(canvas, f'{current:.0f}', (width - 50, 15),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 2)
+
+    return canvas
 
 
 def create_single_muscle_graph(muscle_name, muscle_value, color, r2_score, width=200, height=300):
@@ -339,9 +414,9 @@ def create_single_muscle_graph(muscle_name, muscle_value, color, r2_score, width
     return canvas
 
 
-def create_emg_display(current_emg, squat_depth, motion_mag):
+def create_emg_display(current_emg, squat_depth, motion_mag, angle_history):
     """
-    2개 근육 각각의 그래프 + 상태 정보
+    2개 근육 각각의 그래프 + 상태 정보 + 각도 그래프
     """
     # 개별 그래프 생성
     graphs = []
@@ -355,7 +430,12 @@ def create_emg_display(current_emg, squat_depth, motion_mag):
     # 상단에 제목 영역 추가
     title_height = 50
     h, w = combined.shape[:2]
-    canvas = np.zeros((h + title_height, w, 3), dtype=np.uint8)
+
+    # 하단에 각도 그래프 추가
+    angle_graph = create_angle_graph(angle_history, width=w, height=100)
+    angle_h = angle_graph.shape[0]
+
+    canvas = np.zeros((h + title_height + angle_h, w, 3), dtype=np.uint8)
     canvas[:] = (30, 30, 30)
 
     # 제목
@@ -368,8 +448,11 @@ def create_emg_display(current_emg, squat_depth, motion_mag):
     cv2.putText(canvas, f'Motion:{motion_mag:.2f}', (w - 100, 40),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 0), 1)
 
-    # 그래프 배치
-    canvas[title_height:, :] = combined
+    # EMG 그래프 배치
+    canvas[title_height:title_height + h, :] = combined
+
+    # 각도 그래프 배치 (하단)
+    canvas[title_height + h:, :] = angle_graph
 
     return canvas
 
@@ -412,6 +495,10 @@ while True:
         # base+squat 피처 (36)
         base_squat_features = extract_frame_features(joints)
         current_depth = base_squat_features[29]  # squat_depth
+
+        # 무릎 각도 계산 (도 단위)
+        angle_l, angle_r, angle_avg = compute_knee_angle_degrees(joints)
+        knee_angle_history.append(angle_avg)
 
         # 각도 (6)
         current_angles = extract_angles_only(joints)
@@ -463,12 +550,27 @@ while True:
             pt = (int(pos[0] * w), int(pos[1] * h))
             cv2.circle(frame, pt, 5, (0, 255, 0), -1)
 
+        # 무릎 각도 화면에 표시
+        l_knee_pt = (int(joints['L_Knee'][0] * w), int(joints['L_Knee'][1] * h))
+        r_knee_pt = (int(joints['R_Knee'][0] * w), int(joints['R_Knee'][1] * h))
+
+        # 왼쪽 무릎 각도
+        cv2.putText(frame, f'{angle_l:.0f}', (l_knee_pt[0] - 30, l_knee_pt[1] - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+        # 오른쪽 무릎 각도
+        cv2.putText(frame, f'{angle_r:.0f}', (r_knee_pt[0] + 10, r_knee_pt[1] - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+
+        # 평균 각도 (화면 상단)
+        cv2.putText(frame, f'Knee: {angle_avg:.0f} deg', (w//2 - 70, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+
     else:
         emg_history.append(current_emg.copy())
 
     # 레이아웃 (OpenCV 고속 렌더링)
-    cam_small = cv2.resize(frame, (400, 350))
-    graph_img = create_emg_display(current_emg, current_depth, current_motion)
+    cam_small = cv2.resize(frame, (400, 450))
+    graph_img = create_emg_display(current_emg, current_depth, current_motion, knee_angle_history)
 
     graph_h, graph_w = graph_img.shape[:2]
     cam_h, cam_w = cam_small.shape[:2]
