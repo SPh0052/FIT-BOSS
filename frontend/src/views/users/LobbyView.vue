@@ -168,10 +168,7 @@ const myUserId = ref(null);
 const isLoading = ref(false);
 
 // 로컬/배포
-const isLocalTest = false;
-const API_BASE_URL = isLocalTest
-  ? "http://localhost:8000/api/v1"
-  : "https://i14e102.p.ssafy.io/api/v1";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 // 타이핑 텍스트
 const typingText = ref('');

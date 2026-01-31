@@ -126,9 +126,8 @@ const timeString = ref("계산 중...");
 let timerInterval = null;
 
 const isLocalTest = true;
-const API_BASE_URL = isLocalTest
-  ? "http://localhost:8000/api/v1"
-  : "https://i14e102.p.ssafy.io/api/v1";
+const API_BASE_URL  = import.meta.env.VITE_API_BASE_URL;
+
 
 const formatScore = (val) => {
   if (val === undefined || val === null) return 0;
