@@ -218,15 +218,20 @@ const startGame = async () => {
     return;
   }
 
+  // ⚠️ 만약 onMounted에서 프로필 로딩이 실패해서 myUserId가 없을 경우를 대비
+  if (!myUserId.value) {
+    console.warn('[GameStart] 유저 ID가 아직 로드되지 않았습니다.');
+    // 필요하다면 여기서 다시 프로필 조회 로직을 수행하거나 에러 처리
+  }
+
   try {
-    // 1️⃣ [STEP 1] 백엔드에 "게임 시작" 알림 (DB 세션 생성)
     console.log('[GameStart] API 요청 시도: POST /api/v1/game/start');
     
-    // ✅ [수정됨] sports_id: 1 추가 (스쿼트 등 기본 운동 ID)
-    // 만약 운동 종목을 선택하는 UI가 있다면 그 변수 값을 넣어야 합니다.
+    // ✅ [수정됨] user_id를 동적으로 추가
     const requestBody = { 
-      boss_id: 1, 
-      sports_id: 1 
+      boss_id: 1,       // 선택된 보스 ID
+      sports_id: 1,     // 선택된 운동 ID
+      user_id: myUserId.value  // ✨ 현재 접속중인 사용자의 PK 값
     };
 
     console.log('[GameStart] 요청 바디:', requestBody);
@@ -245,9 +250,6 @@ const startGame = async () => {
     // 3️⃣ [STEP 3] 설치 확인/실행 감지 타이머
     setTimeout(() => {
       if (!document.hidden) {
-        // alert 디버깅용 (필요시 주석 해제)
-        // alert("화면이 전환되지 않았습니다. 앱이 설치되어 있나요?");
-        
         const move = confirm("게임이 반응하지 않나요?\n설치 페이지로 이동하시겠습니까?");
         if (move) router.push('/download');
       }
@@ -257,13 +259,11 @@ const startGame = async () => {
   } catch (error) {
     console.error('[GameStart] API 호출 또는 실행 중 오류:', error);
     
-    // 422 에러 상세 확인 (Pydantic 에러 메시지)
     let errorMsg = '서버와 통신 중 문제가 발생했습니다.';
-    
     if (error.response) {
         if (error.response.status === 422) {
-            console.error('필수 데이터 누락:', error.response.data);
-            errorMsg = '필수 정보(운동/보스)가 누락되었습니다.';
+            console.error('데이터 형식 오류:', error.response.data);
+            errorMsg = '필수 데이터(ID 등)가 누락되거나 형식이 잘못되었습니다.';
         } else if (error.response.data && error.response.data.detail) {
             errorMsg = error.response.data.detail;
         }
