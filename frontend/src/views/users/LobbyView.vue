@@ -214,7 +214,11 @@ const startGame = () => {
 
   const token = localStorage.getItem('accessToken');
   if (!token) {
-    alert("로그인이 필요합니다.");
+      Swal.fire({
+      icon: 'warning',
+      title: '로그인 필요',
+      text: '로그인 후 이용해주세요!'
+    });
     isLoading.value = false;
     return;
   }

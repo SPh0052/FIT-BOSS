@@ -110,6 +110,7 @@
 <script setup>
 import { reactive, onMounted } from 'vue';
 import axios from 'axios';
+import Swal from 'sweetalert2';
 
 const props = defineProps(['currentProfile']);
 const emit = defineEmits(['close', 'updated']);
@@ -156,12 +157,20 @@ const saveChanges = async () => {
       headers: { Authorization: `Bearer ${token}` }
     });
 
-    alert("성공적으로 수정되었습니다!");
+     await Swal.fire({
+      icon: 'success',
+      title: '프로필 수정 완료!',
+      text: '프로필이 성공적으로 수정되었습니다.'
+    });
     emit('updated');
     emit('close');
   } catch (error) {
     console.error(error);
-    alert("저장 실패: " + (error.response?.data?.detail || "서버 오류"));
+     await Swal.fire({
+      icon: 'error',
+      title: '프로필 수정 실패!',
+      text: '프로필 수정에 실패했습니다. 다시 시도해주세요.'
+    });
   }
 };
 </script>
