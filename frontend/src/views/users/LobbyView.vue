@@ -204,8 +204,6 @@ const handleLogout = () => {
   router.replace('/');
 };
 
-// 게임 시작 (딥링크)
-// 게임 시작 (딥링크) - 디버깅 강화 버전
 // 게임 시작 (API 호출 -> 성공 시 딥링크 실행)
 const startGame = async () => {
   console.log('%c[GameStart] 함수 시작', 'color: lime; font-weight: bold;');
@@ -224,22 +222,32 @@ const startGame = async () => {
     // 1️⃣ [STEP 1] 백엔드에 "게임 시작" 알림 (DB 세션 생성)
     console.log('[GameStart] API 요청 시도: POST /api/v1/game/start');
     
-    // boss_id는 현재 하드코딩(1) 혹은 state에서 가져오기
-    await axios.post(`${API_BASE_URL}/game/start`, 
-      { boss_id: 1 }, 
+    // ✅ [수정됨] sports_id: 1 추가 (스쿼트 등 기본 운동 ID)
+    // 만약 운동 종목을 선택하는 UI가 있다면 그 변수 값을 넣어야 합니다.
+    const requestBody = { 
+      boss_id: 1, 
+      sports_id: 1 
+    };
+
+    console.log('[GameStart] 요청 바디:', requestBody);
+
+    await axios.post(`${API_BASE_URL}/api/v1/game/start`, 
+      requestBody, 
       { headers: { Authorization: `Bearer ${token}` } }
     );
 
-    console.log('[GameStart] API 요청 성공. 게임 클라이언트 실행 시도...');
+    console.log('[GameStart] API 요청 성공 (200 OK). 게임 클라이언트 실행 시도...');
 
     // 2️⃣ [STEP 2] 게임 클라이언트(Deep Link) 실행
-    // 토큰을 넘겨서 유니티가 로그인 정보를 알 수 있게 함
     const scheme = `fitboss://start?token=${token}`;
     window.location.href = scheme;
 
     // 3️⃣ [STEP 3] 설치 확인/실행 감지 타이머
     setTimeout(() => {
       if (!document.hidden) {
+        // alert 디버깅용 (필요시 주석 해제)
+        // alert("화면이 전환되지 않았습니다. 앱이 설치되어 있나요?");
+        
         const move = confirm("게임이 반응하지 않나요?\n설치 페이지로 이동하시겠습니까?");
         if (move) router.push('/download');
       }
@@ -249,11 +257,22 @@ const startGame = async () => {
   } catch (error) {
     console.error('[GameStart] API 호출 또는 실행 중 오류:', error);
     
-    // 에러 처리 (아까 본 500 에러 등을 잡아서 사용자에게 알림)
+    // 422 에러 상세 확인 (Pydantic 에러 메시지)
+    let errorMsg = '서버와 통신 중 문제가 발생했습니다.';
+    
+    if (error.response) {
+        if (error.response.status === 422) {
+            console.error('필수 데이터 누락:', error.response.data);
+            errorMsg = '필수 정보(운동/보스)가 누락되었습니다.';
+        } else if (error.response.data && error.response.data.detail) {
+            errorMsg = error.response.data.detail;
+        }
+    }
+
     Swal.fire({
       icon: 'error',
       title: '게임 시작 실패',
-      text: error.response?.data?.detail || '서버와 통신 중 문제가 발생했습니다.'
+      text: errorMsg
     });
     isLoading.value = false;
   }
