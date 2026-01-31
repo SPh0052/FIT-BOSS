@@ -39,7 +39,14 @@ class GameRepository:
             sports_id=sports_id,
             count=count,
             set_count=1,
-            recorded_at=datetime.datetime.now()
+            recorded_at=datetime.datetime.now(),
+            plan_achieved=0.0,
+            exercise_goal=None,
+            exercise_goal_time=None,
+        
+            # [수정 전] muscle_activity=0 
+            # [수정 후] 빈 딕셔너리 {} 또는 None (NULL 허용 시)
+            muscle_activity={}
         )
         db.add(new_health)
         db.commit()

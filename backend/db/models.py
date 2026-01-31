@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    JSON,
     Column,
     Integer,
     String,
@@ -113,7 +114,7 @@ class Boss(Base):
     # Boss(1) : GameLog(N) -> 하나의 보스는 여러 게임 판에 등장함
     game_logs = relationship("GameLog", back_populates="boss")
     # [추가] 이 보스를 잡으려면 무슨 운동을 해야 하는가?
-    sports_id = Column(Integer, ForeignKey("sports.sports_id"), nullable=False)
+    sports_id = Column(BigInteger, ForeignKey("sports.sports_id"), nullable=False)
 
     # (선택) 관계 설정: 보스 정보를 조회할 때 운동 정보도 알 수 있게 함
     sport = relationship("Sport")
@@ -168,7 +169,7 @@ class HealthLog(Base):
     plan_achieved = Column(Float, nullable=False, default=0.0)
     exercise_goal = Column(String(255), nullable=True)
     exercise_goal_time = Column(Time, nullable=True)
-    muscle_activity = Column(Integer, nullable=True,default=0)
+    muscle_activity = Column(JSON, nullable=True, default=dict)
     
     # 관계 설정
     user = relationship("User", back_populates="health_logs")
