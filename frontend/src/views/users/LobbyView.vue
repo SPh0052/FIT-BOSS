@@ -231,7 +231,7 @@ const startGame = async () => {
 
     console.log('[GameStart] 요청 바디:', requestBody);
 
-    await axios.post(`${API_BASE_URL}/api/v1/game/start`, 
+    await axios.post(`${API_BASE_URL}/game/start`, 
       requestBody, 
       { headers: { Authorization: `Bearer ${token}` } }
     );
