@@ -20,10 +20,11 @@ class GameRepository:
             played_at=datetime.datetime.now(),
             is_clear=False,
             score=0,
-            health_log_id=None # 초기에는 NULL
+            health_log_id=None 
         )
         db.add(new_log)
-        db.commit()
+        # [수정] db.commit() 삭제 -> Service에서 할 것임
+        db.flush()  # DB에 임시 반영해서 log_id를 미리 따옴
         db.refresh(new_log)
         return new_log
 
