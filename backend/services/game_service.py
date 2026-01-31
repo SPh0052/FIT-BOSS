@@ -7,28 +7,30 @@ from db.game_repository import game_repo
 from schemas.game_schemas import GameEndReq
 
 # db/game_service.py
+
 class GameService:
     
     # ---------------------------------------------------------
-    # 1. 게임 시작
+    # 1. 게임 시작 (순서 수정됨)
     # ---------------------------------------------------------
     def start_game(self, db: Session, req):
-        game_log = game_repo.create_game_log(db, req.user_id, req.boss_id)
-        
-        boss = game_repo.get_boss_by_id(db, req.boss_id)
-        if not boss:
-            raise HTTPException(status_code=404, detail="Boss not found")
-            
+        # [수정 1] 유저와 보스가 실제로 존재하는지 먼저 확인해야 합니다!
         user = game_repo.get_user_by_id(db, req.user_id)
         if not user:
-            raise HTTPException(status_code=404, detail="User not found")
+            # 유저가 없으면 404를 띄우고 중단 -> DB 에러 방지
+            raise HTTPException(status_code=404, detail=f"User {req.user_id} not found")
 
+        boss = game_repo.get_boss_by_id(db, req.boss_id)
+        if not boss:
+            raise HTTPException(status_code=404, detail=f"Boss {req.boss_id} not found")
+
+        # [수정 2] 검증이 끝난 후 로그 생성 (INSERT)
+        game_log = game_repo.create_game_log(db, req.user_id, req.boss_id)
+        
         return {
             "message": "Game session started successfully",
             "log_id": game_log.log_id,
             "session_id": game_log.log_id 
-            # "boss_info": boss,
-            # "user_calibration": user
         }
 
     # ---------------------------------------------------------
