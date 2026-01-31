@@ -205,13 +205,25 @@ const handleLogout = () => {
 };
 
 // 게임 시작 (딥링크)
+// 게임 시작 (딥링크) - 디버깅 강화 버전
 const startGame = () => {
-  if (isLoading.value) return;
+  // [DEBUG] 함수 진입 로그
+  console.log('%c[GameStart] 함수 시작', 'color: lime; font-weight: bold;');
+
+  if (isLoading.value) {
+    console.warn('[GameStart] 이미 로딩 중입니다.');
+    return;
+  }
   isLoading.value = true;
 
   const token = localStorage.getItem('accessToken');
+  
+  // [DEBUG] 토큰 확인 로그
+  console.log('[GameStart] 현재 토큰 상태:', token ? '존재함(길이: ' + token.length + ')' : '없음');
+
   if (!token) {
-      Swal.fire({
+    console.error('[GameStart] 토큰이 없습니다. 로그인 필요.');
+    Swal.fire({
       icon: 'warning',
       title: '로그인 필요',
       text: '로그인 후 이용해주세요!'
@@ -222,14 +234,38 @@ const startGame = () => {
 
   // 토큰만 실어서 실행
   const scheme = `fitboss://start?token=${token}`;
-  window.location.href = scheme;
+  
+  // [DEBUG] 생성된 스킴 URL 확인
+  console.log('[GameStart] 실행 시도 URL:', scheme);
+
+  try {
+    // ⚠️ 배포 환경에서 콘솔이 안 보인다면 아래 주석을 풀어 확인해보세요.
+    // alert(`[DEBUG] 실행 URL: ${scheme}`);
+
+    // URL 실행
+    window.location.href = scheme;
+    console.log('[GameStart] window.location.href 할당 완료');
+  } catch (error) {
+    // [DEBUG] 실행 중 에러 포착
+    console.error('[GameStart] 실행 중 치명적 오류 발생:', error);
+    alert(`실행 오류: ${error.message}`);
+    isLoading.value = false;
+    return;
+  }
 
   // 설치 확인 타이머
   setTimeout(() => {
+    // [DEBUG] 5초 후 상태 체크
+    console.log('[GameStart] 5초 경과. 현재 document.hidden 상태:', document.hidden);
+
     // 팝업이 떠서 사용자가 '열기'를 누르면 브라우저 포커스가 사라짐(hidden)
+    // 따라서 hidden이 false라면(여전히 페이지에 있다면) 실행 실패로 간주
     if (!document.hidden) {
+      console.warn('[GameStart] 게임이 실행되지 않은 것으로 판단됨 (Focus 유지 중)');
       const move = confirm("게임이 반응하지 않나요?\n설치 페이지로 이동하시겠습니까?");
       if (move) router.push('/download');
+    } else {
+      console.log('[GameStart] 게임 실행 성공으로 판단됨 (Focus 잃음)');
     }
     isLoading.value = false;
   }, 5000);
