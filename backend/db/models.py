@@ -83,6 +83,10 @@ class Sport(Base):
     name = Column(String(20), nullable=False)
     sports_part_name = Column(String(50), nullable=False)
 
+    # 운동 부위: 운동 종목별 타겟 근육 부위
+    # 예) "하체", "상체", "전신", "코어" 등
+    sports_part_name = Column(String(50), nullable=True)
+
     # [관계 설정]
     # Sport(1) : HealthLog(N) -> 하나의 운동 종목은 여러 기록에 참조됨
     health_logs = relationship("HealthLog", back_populates="sport")
@@ -169,9 +173,21 @@ class HealthLog(Base):
     plan_achieved = Column(Float, nullable=False, default=0.0)
     exercise_goal = Column(String(255), nullable=True)
     exercise_goal_time = Column(Time, nullable=True)
-    muscle_activity = Column(JSON, nullable=True, default=dict)
-    
-    # 관계 설정
+
+    # --- [상세 신체 정보 / 인바디 데이터] ---
+    skeletal_muscle = Column(Float, nullable=True)  # 골격근량 (kg)
+    body_fat = Column(Float, nullable=True)  # 체지방률 (%)
+    inseam = Column(
+        Float, nullable=True
+    )  # 인심(다리 길이) - 자전거 피팅 등에 활용 가능
+    arm_length_u = Column(Float, nullable=True)  # 상박 길이 (어깨~팔꿈치)
+    arm_length_l = Column(Float, nullable=True)  # 하박 길이 (팔꿈치~손목)
+    has_disease = Column(Boolean, nullable=True)  # 기저 질환 여부 (운동 강도 추천용)
+
+    # 근활성도 데이터: AI 모델에서 추론한 EMG 평균값
+    muscle_activity = Column(Integer, nullable=True)
+
+    # [관계 설정]
     user = relationship("User", back_populates="health_logs")
     sport = relationship("Sport", back_populates="health_logs")
     game_log = relationship("GameLog", back_populates="health_log", uselist=False)
