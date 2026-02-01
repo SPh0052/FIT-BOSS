@@ -210,7 +210,11 @@ class GameLog(Base):
     # 5. 시간 기록
     played_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    # 6. 관계 설정 (Relationships)
+    # 6. AI 이상 탐지 분석 결과 (LLM 피드백용)
+    anomaly_score = Column(Float, nullable=True)  # AI 모델이 계산한 이상치 점수 (0.0 ~ 1.0)
+    is_anomaly = Column(Boolean, default=False)   # 이상 동작 감지 여부
+
+    # 7. 관계 설정 (Relationships)
     user = relationship("User", back_populates="game_logs")
     boss = relationship("Boss", back_populates="game_logs")
     
