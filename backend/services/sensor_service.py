@@ -1,6 +1,9 @@
 # services/sensor_service.py
 
+from sqlalchemy.orm import Session
 from schemas.sensor_schemas import SensorDataReq, SensorDataRes
+from schemas.llm_schemas import MuscleActivityRequest, MuscleActivityResponse
+from db.models import HealthLog
 from fastapi import HTTPException
 
 # [설정] 근육 활성화로 판단할 임계값
@@ -40,3 +43,43 @@ async def process_sensor_data(data: dict) -> SensorDataRes:
             processed_emg=0,
             is_activated=False
         )
+
+
+def create_muscle_activity_log(db: Session, data: MuscleActivityRequest) -> MuscleActivityResponse:
+    """
+    AI 모델(RunPod)에서 세션 종료 후 전송한 근활성도 데이터를 HealthLog에 저장합니다.
+
+    Args:
+        db: SQLAlchemy 세션
+        data: MuscleActivityRequest (user_id, sports_id, muscle_activity, set_count, count)
+
+    Returns:
+        MuscleActivityResponse: 저장 결과 (success, message, health_log_id)
+    """
+    try:
+        # HealthLog 생성
+        new_log = HealthLog(
+            user_id=data.user_id,
+            sports_id=data.sports_id,
+            muscle_activity=data.muscle_activity,
+            set_count=data.set_count if data.set_count else 1,
+            count=data.count if data.count else 1,
+            plan_achieved=0.0  # 기본값
+        )
+
+        db.add(new_log)
+        db.commit()
+        db.refresh(new_log)
+
+        print(f"[Sensor] Muscle activity saved: user={data.user_id}, sport={data.sports_id}, activity={data.muscle_activity}, log_id={new_log.health_log_id}")
+
+        return MuscleActivityResponse(
+            success=True,
+            message="근활성도 데이터가 성공적으로 저장되었습니다.",
+            health_log_id=new_log.health_log_id
+        )
+
+    except Exception as e:
+        db.rollback()
+        print(f"[Error] Muscle activity save failed: {e}")
+        raise HTTPException(status_code=500, detail=f"근활성도 저장 실패: {str(e)}")

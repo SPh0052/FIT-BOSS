@@ -127,6 +127,12 @@
             </button>
           </section>
         </div>
+
+        <!-- 운동 로그 차트 섹션 -->
+        <WorkoutChart
+          v-if="profile.user_id"
+          :userId="profile.user_id"
+        />
       </div>
     </div>
 
@@ -152,6 +158,7 @@ import axios from 'axios';
 import { useRouter } from 'vue-router';
 import ProfileEditModal from '../../components/ProfileEditModal.vue';
 import AIRecommendModal from '../../components/AIRecommendModal.vue';
+import WorkoutChart from '../../components/WorkoutChart.vue';
 import Swal from 'sweetalert2';
 
 

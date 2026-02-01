@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Union
 from datetime import datetime
 
 
@@ -20,8 +20,8 @@ class ExerciseRecommendation(BaseModel):
     """운동 추천 항목"""
     exercise_name: str
     target_muscle: str
-    sets: int
-    reps: int
+    sets: Union[int, str] = 3  # LLM이 "20분" 같은 문자열 반환 대비
+    reps: Union[int, str] = 12  # LLM이 "적당히" 같은 문자열 반환 대비
     reason: str
 
 
@@ -76,3 +76,26 @@ class WorkoutAnalysisRes(BaseModel):
     weaknesses: List[str]
     overall_assessment: str
     generated_at: datetime
+
+
+# ==========================================
+# AI 모델 -> 백엔드 근활성도 저장 스키마
+# ==========================================
+class MuscleActivityRequest(BaseModel):
+    """
+    AI 모델(RunPod)에서 세션 종료 시 전송하는 근활성도 데이터
+    """
+    user_id: int = Field(..., description="사용자 ID")
+    sports_id: int = Field(..., description="운동 종목 ID (1=SideLunge, 2=DumbbellCurl, 3=Squat)")
+    muscle_activity: int = Field(..., ge=0, le=100, description="근활성도 (0-100)")
+    set_count: Optional[int] = Field(default=1, description="세트 번호")
+    count: Optional[int] = Field(default=1, description="반복 횟수")
+
+
+class MuscleActivityResponse(BaseModel):
+    """
+    근활성도 저장 결과 응답
+    """
+    success: bool
+    message: str
+    health_log_id: int

@@ -56,10 +56,13 @@ class RecommendationService:
         }
 
         # 6. LLM 추천 호출
+        print(f"[DEBUG] user_data for LLM: {user_data}")
         llm_response = await self.gemini.recommend_routine(user_data)
+        print(f"[DEBUG] LLM response: {llm_response[:500] if llm_response else 'None'}")
 
         # 7. 응답 파싱
         recommendation_result = self._parse_recommendation_response(llm_response)
+        print(f"[DEBUG] Parsed result: {recommendation_result}")
 
         return RoutineRecommendationRes(
             user_id=req.user_id,
@@ -123,12 +126,16 @@ class RecommendationService:
 
         history = []
         for health_log, game_log, sport in records:
+            # muscle_activity 추출
+            muscle_value = self._extract_muscle_value(health_log.muscle_activity)
+
             record = {
                 "date": health_log.recorded_at.strftime("%Y-%m-%d") if health_log.recorded_at else None,
                 "sport_name": sport.name if sport else None,
                 "sports_part_name": sport.sports_part_name if sport else None,
                 "sets": health_log.set_count,
                 "reps": health_log.count,
+                "muscle_activity": muscle_value,  # 근활성도 추가
                 "accuracy": game_log.avg_accuracy if game_log else 0,
                 "calories": game_log.burned_calories if game_log else 0
             }
@@ -267,6 +274,121 @@ class RecommendationService:
             pass
 
         return self._get_default_recommendation()
+
+    def get_workout_stats_for_chart(self, user_id: int, days: int = 14) -> Dict[str, Any]:
+        """차트용 운동 통계 데이터 조회 (칼로리 포함)"""
+        from collections import defaultdict
+
+        # MET 계수 (운동 종목별)
+        MET_COEFFICIENTS = {
+            1: 5.0,  # SideLunge - 중강도
+            2: 3.0,  # DumbbellCurl - 저강도
+            3: 5.0,  # Squat - 중강도
+        }
+        DEFAULT_MET = 4.0
+
+        start_date = datetime.now() - timedelta(days=days)
+
+        # 사용자 체중 조회 (최신 body_log)
+        latest_body = (
+            self.db.query(BodyLog)
+            .filter(BodyLog.user_id == user_id)
+            .order_by(desc(BodyLog.recorded_at))
+            .first()
+        )
+        user_weight = latest_body.weight if latest_body and latest_body.weight else 65.0
+
+        # 운동 기록 조회
+        records = (
+            self.db.query(HealthLog, Sport)
+            .join(Sport, HealthLog.sports_id == Sport.sports_id)
+            .filter(
+                HealthLog.user_id == user_id,
+                HealthLog.recorded_at >= start_date
+            )
+            .order_by(HealthLog.recorded_at)
+            .all()
+        )
+
+        # 날짜별 집계
+        daily_stats = defaultdict(lambda: {
+            "total_sets": 0,
+            "total_reps": 0,
+            "muscle_activities": [],
+            "sports": set(),
+            "calories": 0.0
+        })
+
+        for health_log, sport in records:
+            date_key = health_log.recorded_at.strftime("%Y-%m-%d")
+            daily_stats[date_key]["total_sets"] += health_log.set_count or 0
+            daily_stats[date_key]["total_reps"] += health_log.count or 0
+            if health_log.muscle_activity:
+                daily_stats[date_key]["muscle_activities"].append(health_log.muscle_activity)
+            daily_stats[date_key]["sports"].add(sport.name if sport else "Unknown")
+
+            # 칼로리 계산: MET * 3.5 * weight * minutes / 200
+            met = MET_COEFFICIENTS.get(health_log.sports_id, DEFAULT_MET)
+            reps = health_log.count or 0
+            # 운동 시간 추정: 1rep = 약 4초, 세트당 휴식 30초
+            exercise_minutes = (reps * 4) / 60 + 0.5
+            base_calories = (met * 3.5 * user_weight * exercise_minutes) / 200
+
+            # 근활성도 반영 (활성도가 높을수록 칼로리 증가)
+            activity = health_log.muscle_activity or 50
+            activity_multiplier = activity / 70  # 70을 기준으로 보정
+            calories = base_calories * activity_multiplier
+
+            daily_stats[date_key]["calories"] += calories
+
+        # 부위별 집계 (레이더 차트용)
+        part_stats = defaultdict(lambda: {"count": 0, "total_activity": 0})
+        for health_log, sport in records:
+            part = sport.sports_part_name if sport and sport.sports_part_name else "전신"
+            part_stats[part]["count"] += 1
+            if health_log.muscle_activity:
+                part_stats[part]["total_activity"] += health_log.muscle_activity
+
+        # 응답 데이터 구성
+        chart_data = []
+        total_calories = 0.0
+        for date_key in sorted(daily_stats.keys()):
+            stats = daily_stats[date_key]
+            avg_activity = (
+                sum(stats["muscle_activities"]) / len(stats["muscle_activities"])
+                if stats["muscle_activities"] else 0
+            )
+            daily_calories = stats["calories"]
+            total_calories += daily_calories
+
+            chart_data.append({
+                "date": date_key,
+                "avg_muscle_activity": round(avg_activity, 1),
+                "total_sets": stats["total_sets"],
+                "total_reps": stats["total_reps"],
+                "calories": round(daily_calories, 1),
+                "sports": list(stats["sports"])
+            })
+
+        # 부위별 데이터 (레이더 차트용)
+        radar_data = []
+        for part, stats in part_stats.items():
+            avg = stats["total_activity"] / stats["count"] if stats["count"] else 0
+            radar_data.append({
+                "part": part,
+                "count": stats["count"],
+                "avg_activity": round(avg, 1)
+            })
+
+        return {
+            "user_id": user_id,
+            "period_days": days,
+            "total_workouts": len(records),
+            "total_calories": round(total_calories, 1),
+            "user_weight": user_weight,
+            "daily_data": chart_data,
+            "part_data": radar_data
+        }
 
     def _get_default_recommendation(self) -> Dict[str, Any]:
         """기본 추천 반환 (LLM 실패 시)"""
