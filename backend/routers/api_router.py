@@ -2,10 +2,10 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
-from models import User  # User 모델 (SQLAlchemy)
-import auth_service  # 위에서 만든 함수들
-import jwt_module    # 자체 JWT 발급 모듈 (별도 구현 필요)
-import schemas
+from backend.db.models import User  # User 모델 (SQLAlchemy)
+import backend.services.auth_service as auth_service  # 위에서 만든 함수들
+import backend.account.security as security    # 자체 JWT 발급 모듈 (별도 구현 필요)
+import schemas.account_schemas as schemas
 
 router = APIRouter()
 
@@ -43,8 +43,8 @@ def google_login(req: schemas.GoogleLoginRequest, db: Session = Depends(get_db))
             
         # [Step 4] 서비스 전용 JWT 토큰 발급
         # (주의: 구글 토큰을 주는 게 아니라, 우리 서버가 만든 토큰을 줘야 함)
-        access_token = jwt_module.create_access_token(user_id=target_user.id)
-        refresh_token = jwt_module.create_refresh_token(user_id=target_user.id)
+        access_token = security.create_access_token(user_id=target_user.id)
+        refresh_token = security.create_refresh_token(user_id=target_user.id)
         
         return {
             "access_token": access_token,
