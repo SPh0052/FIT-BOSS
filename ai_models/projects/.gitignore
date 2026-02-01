@@ -46,6 +46,11 @@ env/
 MIADataset.tar
 MIADatasetOfficial/
 
+# 데이터셋 메타데이터/결과 JSON
+*데이터셋*/raw/**/*.json
+*데이터셋*/**/metadata.json
+eval_results*.json
+
 # 모델 체크포인트
 *.pth
 *.pt
