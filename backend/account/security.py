@@ -1,7 +1,7 @@
 # backend/jwt_module.py
 from datetime import datetime, timedelta
 from jose import jwt
-from config import settings  # 설정 파일에서 SECRET_KEY 가져오기
+from db.config import settings  # 설정 파일에서 SECRET_KEY 가져오기
 
 # 설정값 가져오기
 SECRET_KEY = settings.SECRET_KEY

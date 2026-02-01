@@ -1,99 +1,124 @@
 <template>
-  <div class="mypage-container">
-    <div class="container py-5">
-      <div class="d-flex align-items-center mb-4 text-white">
-        <button @click="$router.push('/lobby')" class="btn btn-outline-light rounded-pill px-4 me-3">
-          ← Lobby
-        </button>
-        <h2 class="mb-0 fw-bold">My Status</h2>
-      </div>
+  <div class="mypage-shell">
+    <!-- Background -->
+    <div class="bright-background">
+      <div class="mesh-gradient"></div>
+    </div>
 
-      <div class="row g-4">
-        <div class="col-lg-4">
-          <div class="card glass-card text-center p-4 h-100">
-            <div class="avatar-box mb-3 mx-auto">
-              <img src="https://api.dicebear.com/7.x/adventurer/svg?seed=Felix" alt="Avatar" width="150">
+    <!-- Particles -->
+    <div class="floating-particles" aria-hidden="true">
+      <span
+        v-for="(p, idx) in particles"
+        :key="idx"
+        class="particle"
+        :style="p"
+      ></span>
+    </div>
+
+    <div class="page-wrap">
+      <div class="container">
+        <header class="page-header">
+          <button class="btn-back" @click="router.push('/lobby')">
+            ← Lobby
+          </button>
+          <div class="header-title">
+            <div class="title-main">My Status</div>
+            <div class="title-sub">나의 신체 정보와 목표를 관리합니다.</div>
+          </div>
+        </header>
+
+        <div class="grid">
+          <!-- Left: Profile summary (NO avatar / NO level) -->
+          <section class="glass-card profile-card">
+            <div class="profile-top">
+              <div class="profile-icon">📌</div>
+              <div class="profile-meta">
+                <div class="profile-name">{{ profile.user_name || 'Player' }}</div>
+                <div class="profile-email">{{ profile.email || '-' }}</div>
+              </div>
             </div>
-            <h3 class="fw-bold text-white mb-1">{{ profile.user_name }}</h3>
-            <p class="text-white-50 mb-3">{{ profile.email }}</p>
-            <div class="badge bg-warning text-dark px-3 py-2 rounded-pill fs-6 mb-4">LV. 1 Beginner</div>
-            
-            <button @click="showEditModal = true" class="btn btn-primary w-100 py-2 fw-bold action-btn">
+
+            <div class="profile-hint">
+              <span class="hint-emoji">✨</span>
+              <span class="hint-text">체성분 입력은 AI 보정 정확도에 도움이 됩니다.</span>
+            </div>
+
+            <button class="btn-primary w-100" @click="showEditModal = true">
               ⚙️ 스펙 수정하기
             </button>
-          </div>
-        </div>
 
-        <div class="col-lg-8">
-          <div class="card glass-card p-4 h-100">
-            <h4 class="text-white fw-bold mb-4 border-bottom pb-2 border-white border-opacity-25">
-              Physical Stats
-            </h4>
+            <div class="last-update" v-if="profile.recorded_at">
+              Last Update: {{ formatDate(profile.recorded_at) }}
+            </div>
+          </section>
 
-            <div class="row g-3 mb-4">
-              <div class="col-md-6">
-                <div class="stat-item">
-                  <small>Height</small>
-                  <div class="value">{{ profile.height }} <span class="unit">cm</span></div>
+          <!-- Right: Stats -->
+          <section class="glass-card stats-card">
+            <div class="section-head">
+              <div class="head-icon">🧬</div>
+              <div>
+                <div class="head-title">Physical Stats</div>
+                <div class="head-sub">기본 정보 및 체성분</div>
+              </div>
+            </div>
+
+            <div class="stats-grid">
+              <div class="stat-box">
+                <div class="stat-label">Height</div>
+                <div class="stat-value">
+                  {{ profile.height || '-' }} <span class="unit">cm</span>
                 </div>
               </div>
-              <div class="col-md-6">
-                <div class="stat-item">
-                  <small>Weight</small>
-                  <div class="value">{{ profile.weight }} <span class="unit">kg</span></div>
+
+              <div class="stat-box">
+                <div class="stat-label">Weight</div>
+                <div class="stat-value">
+                  {{ profile.weight || '-' }} <span class="unit">kg</span>
                 </div>
               </div>
             </div>
 
-            <h5 class="text-white-50 mb-3 fs-6">Body Composition (AI 보정용)</h5>
-            <div class="row g-3 mb-4">
-              <div class="col-6 col-md-3">
-                <div class="mini-stat">
-                  <span>골격근량</span>
-                  <strong>{{ profile.skeletal_muscle || '-' }} kg</strong>
+            <div class="subsection">
+              <div class="sub-title">Body Composition (AI 보정용)</div>
+              <div class="mini-grid">
+                <div class="mini-box">
+                  <div class="mini-label">골격근량</div>
+                  <div class="mini-value">{{ profile.skeletal_muscle || '-' }} kg</div>
                 </div>
-              </div>
-              <div class="col-6 col-md-3">
-                <div class="mini-stat">
-                  <span>체지방률</span>
-                  <strong>{{ profile.body_fat || '-' }} %</strong>
+                <div class="mini-box">
+                  <div class="mini-label">체지방률</div>
+                  <div class="mini-value">{{ profile.body_fat || '-' }} %</div>
                 </div>
-              </div>
-              <div class="col-6 col-md-3">
-                <div class="mini-stat">
-                  <span>인심(다리)</span>
-                  <strong>{{ profile.inseam || '-' }} cm</strong>
+                <div class="mini-box">
+                  <div class="mini-label">인심(다리)</div>
+                  <div class="mini-value">{{ profile.inseam || '-' }} cm</div>
                 </div>
-              </div>
-              <div class="col-6 col-md-3">
-                <div class="mini-stat">
-                  <span>팔 길이</span>
-                  <strong>{{ profile.arm_length_u || '-' }} cm</strong>
+                <div class="mini-box">
+                  <div class="mini-label">팔 길이(상박)</div>
+                  <div class="mini-value">{{ profile.arm_length_u || '-' }} cm</div>
                 </div>
               </div>
             </div>
 
-            <div class="goal-box p-3 rounded mt-auto">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="fw-bold text-uppercase text-warning">Current Goal</span>
-                <span class="badge bg-dark">
+            <div class="goal-box">
+              <div class="goal-head">
+                <div class="goal-title">Current Goal</div>
+                <div class="goal-time">
                   ⏱️ {{ formatDuration(profile.exercise_goal_time) }}
-                </span>
+                </div>
               </div>
-              <p class="mb-0 text-white fs-5">" {{ profile.exercise_goal || '목표를 설정해주세요!' }} "</p>
+              <div class="goal-text">
+                “ {{ profile.exercise_goal || '목표를 설정해주세요!' }} ”
+              </div>
             </div>
-            
-            <div class="text-end mt-2">
-              <small class="text-white-50">Last Update: {{ formatDate(profile.recorded_at) }}</small>
-            </div>
-          </div>
+          </section>
         </div>
       </div>
     </div>
 
-    <ProfileEditModal 
-      v-if="showEditModal" 
-      :currentProfile="profile" 
+    <ProfileEditModal
+      v-if="showEditModal"
+      :currentProfile="profile"
       @close="showEditModal = false"
       @updated="fetchProfile"
     />
@@ -104,18 +129,37 @@
 import { ref, onMounted } from 'vue';
 import axios from 'axios';
 import { useRouter } from 'vue-router';
-// 경로 주의: components 폴더 위치에 맞게 수정하세요 (../ 또는 ../../)
 import ProfileEditModal from '../../components/ProfileEditModal.vue';
+import Swal from 'sweetalert2';
+
 
 const router = useRouter();
 const profile = ref({});
 const showEditModal = ref(false);
 
-// [API] 프로필 데이터 조회
+const particles = ref([]);
+
+const makeParticle = () => {
+  const size = Math.random() * 5 + 2;
+  return {
+    left: `${Math.random() * 100}%`,
+    top: `${Math.random() * 100}%`,
+    width: `${size}px`,
+    height: `${size}px`,
+    animationDelay: `${Math.random() * 5}s`,
+    animationDuration: `${Math.random() * 10 + 10}s`,
+    opacity: Math.random() * 0.45 + 0.15
+  };
+};
+
 const fetchProfile = async () => {
   const token = localStorage.getItem('accessToken');
   if (!token) {
-    alert("로그인이 필요합니다.");
+    await Swal.fire({
+      icon: 'warning',
+      title: '로그인 필요',
+      text: '로그인 후 이용해주세요!'
+    });
     return router.replace('/');
   }
 
@@ -126,87 +170,384 @@ const fetchProfile = async () => {
     profile.value = res.data;
   } catch (err) {
     console.error("프로필 로드 실패", err);
-    // 401 Unauthorized 등의 경우 로그아웃 처리 추가 가능
   }
 };
 
-// [Helper] 날짜 포맷팅 (YYYY. M. D.)
 const formatDate = (dateString) => {
   if (!dateString) return '기록 없음';
   return new Date(dateString).toLocaleDateString();
 };
 
-// [Helper] 시간 포맷팅 ("01:30:00" -> "1시간 30분")
 const formatDuration = (timeString) => {
   if (!timeString) return '미설정';
-  
-  // 백엔드에서 오는 포맷 "HH:MM:SS" 파싱
-  const [h, m] = timeString.split(':');
-  const hours = parseInt(h);
-  const minutes = parseInt(m);
+  const str = String(timeString);
+  if (!str.includes(':')) return str;
 
-  if (hours > 0 && minutes > 0) {
-    return `${hours}시간 ${minutes}분`;
-  } else if (hours > 0) {
-    return `${hours}시간`;
-  } else if (minutes > 0) {
-    return `${minutes}분`;
-  } else {
-    return '0분';
-  }
+  const parts = str.split(':');
+  const hours = parseInt(parts[0]) || 0;
+  const minutes = parseInt(parts[1]) || 0;
+
+  if (hours > 0 && minutes > 0) return `${hours}시간 ${minutes}분`;
+  if (hours > 0) return `${hours}시간`;
+  if (minutes > 0) return `${minutes}분`;
+  return '0분';
 };
 
 onMounted(() => {
+  particles.value = Array.from({ length: 14 }, () => makeParticle());
   fetchProfile();
 });
 </script>
 
 <style scoped>
-.mypage-container {
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Pretendard:wght@300;400;600;700;800&display=swap');
+
+.mypage-shell {
   min-height: 100vh;
-  background: linear-gradient(135deg, #232526 0%, #414345 100%);
-  color: white;
+  position: relative;
+  overflow-x: hidden;
+  font-family: 'Pretendard', sans-serif;
+
+  --primary: #6a11cb;
+  --accent: #ff0080;
+  --text-dark: #1a1a2e;
+  --glass: rgba(255, 255, 255, 0.22);
+  --glass-border: rgba(255, 255, 255, 0.40);
 }
 
+/* Background */
+.bright-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(135deg, #f6d365 0%, #fda085 100%);
+}
+
+.mesh-gradient {
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background-image:
+    radial-gradient(at 40% 20%, hsla(28, 100%, 74%, 1) 0px, transparent 50%),
+    radial-gradient(at 80% 0%, hsla(189, 100%, 56%, 1) 0px, transparent 50%),
+    radial-gradient(at 0% 50%, hsla(355, 100%, 93%, 1) 0px, transparent 50%),
+    radial-gradient(at 80% 50%, hsla(340, 100%, 76%, 1) 0px, transparent 50%),
+    radial-gradient(at 0% 100%, hsla(22, 100%, 77%, 1) 0px, transparent 50%),
+    radial-gradient(at 80% 100%, hsla(242, 100%, 70%, 1) 0px, transparent 50%),
+    radial-gradient(at 0% 0%, hsla(343, 100%, 76%, 1) 0px, transparent 50%);
+  background-size: 150% 150%;
+  animation: meshMove 20s ease infinite alternate;
+  opacity: 0.85;
+  filter: blur(80px);
+}
+
+@keyframes meshMove {
+  0% { background-position: 0% 0%; }
+  100% { background-position: 100% 100%; }
+}
+
+/* Particles */
+.floating-particles {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.particle {
+  position: absolute;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 0 10px 2px rgba(255, 255, 255, 0.35);
+  animation: floatParticle linear infinite;
+}
+
+@keyframes floatParticle {
+  from { transform: translateY(0) rotate(0deg); }
+  to { transform: translateY(-100vh) rotate(360deg); }
+}
+
+.page-wrap {
+  position: relative;
+  z-index: 10;
+  padding: 26px 0 46px;
+}
+
+.container {
+  max-width: 1240px;
+  padding: 0 18px;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.btn-back {
+  border-radius: 999px;
+  padding: 10px 14px;
+  font-weight: 900;
+  border: 1px solid rgba(255,255,255,0.35);
+  background: rgba(255,255,255,0.22);
+  color: var(--text-dark);
+  transition: 0.25s ease;
+}
+
+.btn-back:hover {
+  transform: translateY(-2px);
+  background: rgba(255,255,255,0.32);
+}
+
+.header-title .title-main {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: var(--text-dark);
+  font-size: 1.6rem;
+}
+
+.header-title .title-sub {
+  color: rgba(26,26,46,0.7);
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+/* Glass cards */
 .glass-card {
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: 26px;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.08);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 0.9fr 1.6fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.profile-card {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.profile-top {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.profile-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: rgba(255,255,255,0.28);
+  border: 1px solid rgba(255,255,255,0.38);
+}
+
+.profile-name {
+  font-weight: 900;
+  color: var(--text-dark);
+  font-size: 1.2rem;
+}
+
+.profile-email {
+  font-weight: 700;
+  color: rgba(26,26,46,0.65);
+  font-size: 0.95rem;
+}
+
+.profile-hint {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 12px;
+  border-radius: 18px;
+  background: rgba(255,255,255,0.20);
+  border: 1px solid rgba(255,255,255,0.30);
+  color: rgba(26,26,46,0.75);
+  font-weight: 700;
+}
+
+.btn-primary {
+  border-radius: 999px;
+  padding: 12px 16px;
+  font-weight: 900;
+  border: none;
+  color: white;
+  background: linear-gradient(to right, var(--primary), var(--accent));
+  box-shadow: 0 10px 25px rgba(106, 17, 203, 0.22);
+  transition: 0.25s ease;
+}
+
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(106, 17, 203, 0.28);
+}
+
+.last-update {
+  margin-top: auto;
+  font-weight: 800;
+  color: rgba(26,26,46,0.6);
+  font-size: 0.92rem;
+  text-align: right;
+}
+
+.stats-card {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.section-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.head-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: rgba(255,255,255,0.28);
+  border: 1px solid rgba(255,255,255,0.38);
+}
+
+.head-title {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: var(--text-dark);
+  font-size: 1.2rem;
+}
+
+.head-sub {
+  font-weight: 700;
+  color: rgba(26,26,46,0.65);
+  font-size: 0.95rem;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.stat-box {
+  background: rgba(255,255,255,0.20);
+  border: 1px solid rgba(255,255,255,0.30);
   border-radius: 20px;
+  padding: 14px;
 }
 
-.avatar-box {
-  width: 150px; height: 150px;
-  background: white; border-radius: 50%;
-  padding: 5px; border: 4px solid #ffd200;
-  overflow: hidden;
+.stat-label {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.75rem;
+  letter-spacing: 1px;
+  color: rgba(26,26,46,0.65);
+  margin-bottom: 6px;
 }
 
-.stat-item {
-  background: rgba(0,0,0,0.3);
-  padding: 1.5rem; border-radius: 15px;
-  text-align: center;
+.stat-value {
+  font-weight: 900;
+  color: var(--text-dark);
+  font-size: 1.6rem;
 }
-.stat-item small { color: #aaa; text-transform: uppercase; letter-spacing: 1px; }
-.stat-item .value { font-size: 2.5rem; font-weight: bold; color: #fff; }
-.stat-item .unit { font-size: 1rem; color: #888; }
 
-.mini-stat {
-  background: rgba(255,255,255,0.05);
-  padding: 1rem; border-radius: 10px;
-  text-align: center;
-  display: flex; flex-direction: column;
+.unit {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: rgba(26,26,46,0.65);
 }
-.mini-stat span { font-size: 0.8rem; color: #bbb; margin-bottom: 5px; }
-.mini-stat strong { font-size: 1.1rem; color: #a1c4fd; }
+
+.subsection .sub-title {
+  font-weight: 900;
+  color: rgba(26,26,46,0.75);
+  margin-bottom: 10px;
+}
+
+.mini-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.mini-box {
+  background: rgba(255,255,255,0.18);
+  border: 1px solid rgba(255,255,255,0.28);
+  border-radius: 18px;
+  padding: 12px;
+}
+
+.mini-label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: rgba(26,26,46,0.62);
+  margin-bottom: 6px;
+}
+
+.mini-value {
+  font-weight: 900;
+  color: var(--text-dark);
+}
 
 .goal-box {
-  background: linear-gradient(45deg, rgba(255,255,255,0.1), transparent);
-  border-left: 5px solid #ffd200;
+  margin-top: 6px;
+  border-radius: 22px;
+  padding: 14px;
+  background: rgba(255,255,255,0.22);
+  border: 1px solid rgba(255,255,255,0.32);
 }
 
-.action-btn {
-  background: linear-gradient(to right, #00b09b, #96c93d);
-  border: none;
+.goal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.goal-title {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: rgba(26,26,46,0.82);
+}
+
+.goal-time {
+  font-weight: 900;
+  color: rgba(26,26,46,0.72);
+  background: rgba(255,255,255,0.22);
+  border: 1px solid rgba(255,255,255,0.32);
+  padding: 6px 10px;
+  border-radius: 999px;
+}
+
+.goal-text {
+  font-weight: 900;
+  color: var(--text-dark);
+  font-size: 1.05rem;
+}
+
+@media (max-width: 992px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .mini-grid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 </style>

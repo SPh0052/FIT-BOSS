@@ -4,6 +4,9 @@ import AuthCallbackView from '../views/users/AuthCallbackView.vue'
 import OnboardingView from '../views/users/OnboardingView.vue'
 import LobbyView from '../views/users/LobbyView.vue'
 import MyPageView from '../views/users/MyPageView.vue'
+import DownloadGuideView from '../views/game/DownloadGuideView.vue'
+import RankingVIew from '../views/game/RankingVIew.vue'
+import MuscleSyncView from '../views/health/MuscleSyncView.vue'
 
 
 const router = createRouter({
@@ -12,7 +15,7 @@ const router = createRouter({
         {
             path: '/',
             name: 'login',
-            component: LoginView
+            component: LoginView,
         },
         {
             path: '/auth/callback',
@@ -34,6 +37,21 @@ const router = createRouter({
             path: '/mypage',
             name: 'mypage',
             component: MyPageView
+        },
+        {
+            path: '/download',
+            name: 'download',
+            component: DownloadGuideView
+        },
+        {
+            path: '/rank',
+            name: 'rank',
+            component: RankingVIew
+        },
+        {
+            path: '/muscle-sync',
+            name: 'MuscleSync',
+            component: MuscleSyncView
         }
     ]
 })

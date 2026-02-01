@@ -1,95 +1,180 @@
 <template>
   <div class="modal-overlay" @click.self="$emit('close')">
-    <div class="modal-content glass-panel p-4 animate-scale-up">
-      <div class="d-flex justify-content-between align-items-center mb-4">
-        <h4 class="fw-bold m-0 text-white">⚙️ 스펙 수정</h4>
-        <button @click="$emit('close')" class="btn-close btn-close-white"></button>
+    <div class="modal-panel animate-scale-up" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <div class="header-left">
+          <div class="header-icon">⚙️</div>
+          <div>
+            <div class="header-title">스펙 수정</div>
+            <div class="header-sub">저장 후 즉시 반영됩니다.</div>
+          </div>
+        </div>
+
+        <button class="btn-close" @click="$emit('close')" aria-label="close">
+          ✕
+        </button>
       </div>
 
       <div class="modal-body scrollable-y">
         <form @submit.prevent="saveChanges">
-
-          <h6 class="text-warning mb-3 border-bottom pb-2 border-secondary">기본 정보</h6>
-          <div class="row g-3 mb-4">
-            <div class="col-6">
-              <label class="form-label text-white-50 small">신장 (cm)</label>
-              <input type="number" step="0.1" class="form-control dark-input" v-model.number="form.height">
-            </div>
-            <div class="col-6">
-              <label class="form-label text-white-50 small">체중 (kg)</label>
-              <input type="number" step="0.1" class="form-control dark-input" v-model.number="form.weight">
-            </div>
-          </div>
-
-          <h6 class="text-info mb-3 border-bottom pb-2 border-secondary">
-            상세 체성분 <small class="text-muted">(AI 정확도 향상)</small>
-          </h6>
-          <div class="row g-3 mb-4">
-            <div class="col-6">
-              <label class="form-label text-white-50 small">골격근량 (kg)</label>
-              <input type="number" step="0.1" class="form-control dark-input" v-model.number="form.skeletal_muscle">
-            </div>
-            <div class="col-6">
-              <label class="form-label text-white-50 small">체지방률 (%)</label>
-              <input type="number" step="0.1" class="form-control dark-input" v-model.number="form.body_fat">
-            </div>
-          </div>
-
-          <h6 class="text-success mb-3 border-bottom pb-2 border-secondary">신체 치수 (cm)</h6>
-          <div class="row g-3 mb-4">
-            <div class="col-4">
-              <label class="form-label text-white-50 small">인심</label>
-              <input type="number" step="0.1" class="form-control dark-input" v-model.number="form.inseam">
-            </div>
-            <div class="col-4">
-              <label class="form-label text-white-50 small">팔(상박)</label>
-              <input type="number" step="0.1" class="form-control dark-input" v-model.number="form.arm_length_u">
-            </div>
-            <div class="col-4">
-              <label class="form-label text-white-50 small">팔(하박)</label>
-              <input type="number" step="0.1" class="form-control dark-input" v-model.number="form.arm_length_l">
-            </div>
-          </div>
-
-          <h6 class="text-danger mb-3 border-bottom pb-2 border-secondary">목표 설정</h6>
-
-          <div class="mb-3">
-            <label class="form-label text-white-50 small">나의 각오 (목표)</label>
-            <input type="text" class="form-control dark-input" v-model="form.exercise_goal" placeholder="예: 3대 500 달성">
-          </div>
-
-          <div class="mb-3">
-            <label class="form-label text-white-50 small">목표 운동 시간</label>
-            <div class="row g-2">
-              <div class="col-6">
-                <div class="input-group">
-                  <input type="number" min="0" max="23" class="form-control dark-input text-end"
-                    v-model="duration.hours" placeholder="0">
-                  <span class="input-group-text bg-transparent border-secondary text-white-50">시간</span>
-                </div>
+          <div class="section">
+            <div class="section-title">기본 정보</div>
+            <div class="row">
+              <div class="field">
+                <label>신장 (cm)</label>
+                <input 
+                  type="number" 
+                  step="0.1" 
+                  v-model.number="form.height" 
+                  placeholder="예: 175.0"
+                  inputmode="decimal"
+                  @keydown="blockInvalidNumberKey"
+                  @input="clampNumber('height', 300)"
+                />
+                <div class="hint">최대 300cm</div>
               </div>
-              <div class="col-6">
-                <div class="input-group">
-                  <input type="number" min="0" max="59" class="form-control dark-input text-end"
-                    v-model="duration.minutes" placeholder="0">
-                  <span class="input-group-text bg-transparent border-secondary text-white-50">분</span>
-                </div>
+              <div class="field">
+                <label>체중 (kg)</label>
+                <input 
+                  type="number" 
+                  step="0.1" 
+                  v-model.number="form.weight" 
+                  placeholder="예: 70.0"
+                  inputmode="decimal"
+                  @keydown="blockInvalidNumberKey"
+                  @input="clampNumber('weight', 500)"
+                />
+                <div class="hint">최대 500kg</div>
               </div>
             </div>
           </div>
 
-          <div class="mb-3">
-            <div class="form-check form-switch">
-              <input class="form-check-input" type="checkbox" id="diseaseCheck" v-model="form.has_disease">
-              <label class="form-check-label text-white" for="diseaseCheck">운동에 주의가 필요한 질환이 있나요?</label>
+          <div class="section">
+            <div class="section-title">상세 체성분 <span class="muted">(AI 정확도 향상)</span></div>
+            <div class="row">
+              <div class="field">
+                <label>골격근량 (kg)</label>
+                <input 
+                  type="number" 
+                  step="0.1" 
+                  v-model.number="form.skeletal_muscle" 
+                  placeholder="예: 30.0"
+                  inputmode="decimal"
+                  @keydown="blockInvalidNumberKey"
+                  @input="clampNumber('skeletal_muscle', 200)"
+                />
+              </div>
+              <div class="field">
+                <label>체지방률 (%)</label>
+                <input 
+                  type="number" 
+                  step="0.1" 
+                  v-model.number="form.body_fat" 
+                  placeholder="예: 18.5"
+                  inputmode="decimal"
+                  @keydown="blockInvalidNumberKey"
+                  @input="clampNumber('body_fat', 100)"
+                />
+              </div>
             </div>
           </div>
 
-          <div class="d-grid mt-4">
-            <button type="submit" class="btn btn-primary fw-bold py-3 save-btn">
-              저장하고 적용하기
-            </button>
+          <div class="section">
+            <div class="section-title">신체 치수 (cm)</div>
+            <div class="row row-3">
+              <div class="field">
+                <label>인심</label>
+                <input 
+                  type="number" 
+                  step="0.1" 
+                  v-model.number="form.inseam" 
+                  placeholder="예: 80.0"
+                  inputmode="decimal"
+                  @keydown="blockInvalidNumberKey"
+                  @input="clampNumber('inseam', 200)"
+                />
+              </div>
+              <div class="field">
+                <label>팔(상박)</label>
+                <input 
+                  type="number" 
+                  step="0.1" 
+                  v-model.number="form.arm_length_u" 
+                  placeholder="예: 32.0"
+                  inputmode="decimal"
+                  @keydown="blockInvalidNumberKey"
+                  @input="clampNumber('arm_length_u', 200)"
+                />
+              </div>
+              <div class="field">
+                <label>팔(하박)</label>
+                <input 
+                  type="number" 
+                  step="0.1" 
+                  v-model.number="form.arm_length_l" 
+                  placeholder="예: 28.0"
+                  inputmode="decimal"
+                  @keydown="blockInvalidNumberKey"
+                  @input="clampNumber('arm_length_l', 200)"
+                />
+              </div>
+            </div>
           </div>
+
+          <div class="section">
+            <div class="section-title">목표 설정</div>
+
+            <div class="field full">
+              <label>나의 각오 (목표)</label>
+              <input type="text" v-model="form.exercise_goal" placeholder="예: 주 3회 운동 습관 만들기" />
+            </div>
+
+            <div class="row">
+              <div class="field">
+                <label>목표 운동 시간</label>
+                <div class="time-row">
+                  <div class="time-field">
+                    <input 
+                      type="number" 
+                      min="0" 
+                      max="23" 
+                      v-model="duration.hours" 
+                      inputmode="numeric"
+                      @keydown="blockInvalidNumberKey"
+                      @input="clampTime('hours', 23)"
+                    />
+                    <span class="time-unit">시간</span>
+                  </div>
+                  <div class="time-field">
+                    <input 
+                      type="number" 
+                      min="0" 
+                      max="59" 
+                      v-model="duration.minutes" 
+                      inputmode="numeric"
+                      @keydown="blockInvalidNumberKey"
+                      @input="clampTime('minutes', 59)"
+                    />
+                    <span class="time-unit">분</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>주의 질환 여부</label>
+                <div class="switch-row">
+                  <input class="switch" type="checkbox" id="diseaseCheck" v-model="form.has_disease" />
+                  <label class="switch-label" for="diseaseCheck">
+                    운동에 주의가 필요한 질환이 있습니다.
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button class="btn-save" type="submit">
+            저장하고 적용하기
+          </button>
         </form>
       </div>
     </div>
@@ -99,17 +184,16 @@
 <script setup>
 import { reactive, onMounted } from 'vue';
 import axios from 'axios';
+import Swal from 'sweetalert2';
 
 const props = defineProps(['currentProfile']);
 const emit = defineEmits(['close', 'updated']);
 
-// 1. 화면 표시용 시간/분 객체
 const duration = reactive({
   hours: 0,
   minutes: 0
 });
 
-// 2. 백엔드 전송용 폼 데이터
 const form = reactive({
   height: null,
   weight: null,
@@ -119,127 +203,395 @@ const form = reactive({
   arm_length_u: null,
   arm_length_l: null,
   exercise_goal: '',
-  exercise_goal_time: null, // 저장 직전에 조합해서 넣음
+  exercise_goal_time: null,
   has_disease: false
 });
 
-// 모달 열릴 때 기존 데이터 채워넣기
+// ✅ e/E/+/- 입력 차단 (지수표기/음수 방지)
+const blockInvalidNumberKey = (e) => {
+  if (e.key === 'e' || e.key === 'E' || e.key === '+' || e.key === '-') {
+    e.preventDefault();
+  }
+};
+
+// ✅ 입력 중 범위 자동 보정 (기본값 1000)
+const clampNumber = (key, max = 1000) => {
+  const raw = form[key];
+
+  // 빈 값은 허용
+  if (raw === '' || raw === null || raw === undefined) return;
+
+  const num = Number(raw);
+
+  // 숫자가 아니면 초기화
+  if (!Number.isFinite(num)) {
+    form[key] = null;
+    return;
+  }
+
+  // 0 미만이면 0, max 초과면 max로 고정
+  let clamped = num;
+  if (clamped < 0) clamped = 0;
+  if (clamped > max) clamped = max;
+
+  form[key] = clamped;
+};
+
+// ✅ 시간 입력 보정
+const clampTime = (key, max) => {
+  const raw = duration[key];
+  if (raw === '' || raw === null) return;
+  
+  let val = parseInt(raw);
+  if (isNaN(val)) val = 0;
+  
+  if (val < 0) val = 0;
+  if (val > max) val = max;
+  
+  duration[key] = val;
+};
+
 onMounted(() => {
   if (props.currentProfile) {
     Object.assign(form, props.currentProfile);
 
-    // "HH:MM:SS" 문자열을 분해해서 시간/분 입력창에 채워넣기
     if (props.currentProfile.exercise_goal_time) {
       const [h, m] = props.currentProfile.exercise_goal_time.split(':');
-      duration.hours = parseInt(h);
-      duration.minutes = parseInt(m);
+      duration.hours = parseInt(h) || 0;
+      duration.minutes = parseInt(m) || 0;
     }
   }
 });
 
 const saveChanges = async () => {
+  // ✅ 유효성 검사 (Submit 시점)
+  const h = Number(form.height);
+  const w = Number(form.weight);
+
+  // 필수값 체크는 아니더라도, 값이 있다면 범위 체크
+  if (form.height && (h < 0 || h > 300)) {
+    await Swal.fire({
+      icon: 'warning',
+      title: '입력 범위 오류',
+      text: '신장은 0 ~ 300cm 사이로 입력해주세요!'
+    });
+    return;
+  }
+
+  if (form.weight && (w < 0 || w > 500)) {
+    await Swal.fire({
+      icon: 'warning',
+      title: '입력 범위 오류',
+      text: '체중은 0 ~ 500kg 사이로 입력해주세요!'
+    });
+    return;
+  }
+
+  // 체지방률 등 추가 검증 (선택사항)
+  if (form.body_fat && form.body_fat > 100) {
+    await Swal.fire({
+      icon: 'warning',
+      title: '입력 범위 오류',
+      text: '체지방률은 100%를 넘을 수 없습니다.'
+    });
+    return;
+  }
+
   const token = localStorage.getItem('accessToken');
 
-  // [수정됨] undefined 방지를 위해 기본값(|| 0) 처리 추가
-  const h = String(duration.hours || 0).padStart(2, '0');
-  const m = String(duration.minutes || 0).padStart(2, '0');
-
-  // 폼 데이터에 합친 시간 문자열 저장
-  form.exercise_goal_time = `${h}:${m}:00`;
+  // 시간 포맷팅
+  const hh = String(duration.hours || 0).padStart(2, '0');
+  const mm = String(duration.minutes || 0).padStart(2, '0');
+  form.exercise_goal_time = `${hh}:${mm}:00`;
 
   try {
-    // 백엔드 POST 요청
     await axios.post(`${import.meta.env.VITE_API_BASE_URL}/users/me/profile`, form, {
       headers: { Authorization: `Bearer ${token}` }
     });
 
-    alert("성공적으로 수정되었습니다!");
-    emit('updated'); // 부모 컴포넌트 데이터 갱신 요청
-    emit('close');   // 모달 닫기
+    await Swal.fire({
+      icon: 'success',
+      title: '프로필 수정 완료!',
+      text: '프로필이 성공적으로 수정되었습니다.',
+      timer: 1500,
+      showConfirmButton: false
+    });
+    
+    emit('updated');
+    emit('close');
   } catch (error) {
     console.error(error);
-    alert("저장 실패: " + (error.response?.data?.detail || "서버 오류"));
+    await Swal.fire({
+      icon: 'error',
+      title: '프로필 수정 실패',
+      text: '서버 저장 중 오류가 발생했습니다. 다시 시도해주세요.'
+    });
   }
 };
 </script>
 
 <style scoped>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Pretendard:wght@300;400;600;700;800&display=swap');
+
 .modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.7);
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  inset: 0;
+  background: rgba(15, 15, 25, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
   z-index: 1000;
+  padding: 16px;
+
+  --primary: #6a11cb;
+  --accent: #ff0080;
+  --text-dark: #1a1a2e;
 }
 
-.glass-panel {
-  background: #2b2d42;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 20px;
-  width: 90%;
-  max-width: 500px;
+.modal-panel {
+  width: 100%;
+  max-width: 560px;
   max-height: 90vh;
+  overflow: hidden;
+
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.22);
+
+  position: relative;
+}
+
+.modal-panel::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 28px;
+  background: linear-gradient(90deg, rgba(106,17,203,0.55), rgba(255,0,128,0.45));
+  z-index: -1;
+  filter: blur(14px);
+  opacity: 0.55;
+}
+
+.modal-header {
   display: flex;
-  flex-direction: column;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 16px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.header-left {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.header-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: rgba(255,255,255,0.26);
+  border: 1px solid rgba(255,255,255,0.34);
+}
+
+.header-title {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: var(--text-dark);
+}
+
+.header-sub {
+  font-weight: 800;
+  color: rgba(26,26,46,0.65);
+  font-size: 0.92rem;
+}
+
+.btn-close {
+  border: 1px solid rgba(255,255,255,0.28);
+  background: rgba(255,255,255,0.18);
+  border-radius: 999px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  color: rgba(26,26,46,0.75);
+  transition: 0.2s ease;
+}
+
+.btn-close:hover {
+  transform: translateY(-2px);
+  background: rgba(255,255,255,0.30);
+}
+
+.modal-body {
+  padding: 16px;
 }
 
 .scrollable-y {
   overflow-y: auto;
-  padding-right: 5px;
+  max-height: calc(90vh - 76px);
 }
 
-/* 스크롤바 커스텀 */
+/* scroll */
 .scrollable-y::-webkit-scrollbar {
   width: 6px;
 }
-
 .scrollable-y::-webkit-scrollbar-thumb {
-  background: #555;
-  border-radius: 3px;
+  background: rgba(26,26,46,0.35);
+  border-radius: 999px;
 }
 
-.dark-input {
-  background-color: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: white;
+/* Sections */
+.section {
+  background: rgba(255,255,255,0.18);
+  border: 1px solid rgba(255,255,255,0.28);
+  border-radius: 20px;
+  padding: 14px;
+  margin-bottom: 12px;
 }
 
-.dark-input:focus {
-  background-color: rgba(0, 0, 0, 0.5);
-  border-color: #a1c4fd;
-  color: white;
-  box-shadow: none;
+.section-title {
+  font-weight: 900;
+  color: rgba(26,26,46,0.85);
+  margin-bottom: 10px;
 }
 
-.input-group-text {
-  border-color: rgba(255, 255, 255, 0.1);
-  color: #ccc;
+.muted {
+  font-weight: 800;
+  color: rgba(26,26,46,0.55);
+  margin-left: 6px;
 }
 
-.save-btn {
-  background: linear-gradient(to right, #667eea, #764ba2);
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.row-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field.full {
+  grid-column: 1 / -1;
+}
+
+.hint {
+  font-size: 0.75rem;
+  color: rgba(26,26,46,0.55);
+  font-weight: 700;
+  margin-left: 4px;
+}
+
+label {
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: rgba(26,26,46,0.68);
+}
+
+input {
+  width: 100%;
+  border-radius: 16px;
+  padding: 12px 12px;
+  border: 1px solid rgba(255,255,255,0.30);
+  background: rgba(255,255,255,0.22);
+  color: rgba(26,26,46,0.85);
+  font-weight: 800;
+  outline: none;
+  transition: 0.2s ease;
+}
+
+input:focus {
+  border-color: rgba(106,17,203,0.45);
+  box-shadow: 0 0 0 4px rgba(106,17,203,0.12);
+  background: rgba(255,255,255,0.30);
+}
+
+/* time */
+.time-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.time-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.time-unit {
+  font-weight: 900;
+  color: rgba(26,26,46,0.6);
+  white-space: nowrap;
+}
+
+/* switch */
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.28);
+  background: rgba(255,255,255,0.18);
+}
+
+.switch {
+  width: 42px;
+  height: 22px;
+  accent-color: #ff0080;
+}
+
+.switch-label {
+  font-weight: 900;
+  color: rgba(26,26,46,0.70);
+}
+
+/* save button */
+.btn-save {
+  width: 100%;
   border: none;
+  border-radius: 999px;
+  padding: 14px 16px;
+  font-weight: 900;
+  color: white;
+  background: linear-gradient(to right, var(--primary), var(--accent));
+  box-shadow: 0 14px 30px rgba(106, 17, 203, 0.22);
+  transition: 0.22s ease;
 }
 
+.btn-save:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 36px rgba(106, 17, 203, 0.28);
+}
+
+/* animation */
 .animate-scale-up {
-  animation: scaleUp 0.3s ease-out;
+  animation: scaleUp 0.24s ease-out;
 }
 
 @keyframes scaleUp {
-  from {
-    transform: scale(0.9);
-    opacity: 0;
-  }
+  from { transform: scale(0.96); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
 
-  to {
-    transform: scale(1);
-    opacity: 1;
-  }
+@media (max-width: 640px) {
+  .row { grid-template-columns: 1fr; }
+  .row-3 { grid-template-columns: 1fr; }
 }
 </style>
