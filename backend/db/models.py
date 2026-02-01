@@ -169,7 +169,7 @@ class HealthLog(Base):
     plan_achieved = Column(Float, nullable=False, default=0.0)
     exercise_goal = Column(String(255), nullable=True)
     exercise_goal_time = Column(Time, nullable=True)
-    muscle_activity = Column(JSON, nullable=True, default=dict)
+    muscle_activity = Column(Integer, nullable=True)  # EMG 평균값 (0-100)
     
     # 관계 설정
     user = relationship("User", back_populates="health_logs")

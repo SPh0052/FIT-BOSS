@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from db.models import GameLog
-from routers import user_router, sensor_router, game_router, rank_router
+from routers import user_router, sensor_router, game_router, rank_router, llm_router
 from sqlalchemy.orm import Session
 from db.database import SessionLocal
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -97,6 +97,7 @@ app.include_router(game_router.router)
 app.include_router(rank_router.router)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(user_router.router)  # prefix는 user_router 내부에서 설정됨
+app.include_router(llm_router.router)   # LLM 추천 API
 
 
 # [Mattermost 에러 알림 설정]
