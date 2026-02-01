@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     # 예: http://localhost:5173/auth/callback (프론트엔드 주소)
     GOOGLE_REDIRECT_URI: str   
     MM_WEBHOOK_URL: Optional[str] = None
+
+    # ----------------------------------------------------------------
+    # 4. LLM (Gemini) API 설정
+    # ----------------------------------------------------------------
+    GMS_KEY: Optional[str] = None  # GMS Gemini API 키
+
     class Config:
         """
         [Pydantic 설정 내부 클래스]

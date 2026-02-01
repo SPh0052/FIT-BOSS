@@ -10,6 +10,8 @@ from routers import user_router,sensor_router,game_router
 # 1. 기존 로그인 로직 (router.py 파일)
 from router import router as auth_router
 # 2. [NEW] 새로 만든 유저/마이페이지 로직 (routers/user_router.py 파일)
+# 3. [NEW] LLM 추론 기능 라우터
+from LLM추론기능구현.routers import exercise_router, analysis_router, recommendation_router, test_router
 
 # .env 파일 로드
 load_dotenv()
@@ -49,6 +51,12 @@ app.include_router(auth_router, prefix="/api/v1")
 # 2. [NEW] 마이페이지/유저 (신규) -> /api/v1/users/me/profile 등
 # user_router 내부에서 이미 prefix="/api/v1/users"를 설정했으므로 그대로 등록합니다.
 app.include_router(user_router.router)
+
+# 3. [NEW] LLM 추론 기능 라우터 등록 -> /api/v1/llm/...
+app.include_router(exercise_router, prefix="/api/v1/llm")
+app.include_router(analysis_router, prefix="/api/v1/llm")
+app.include_router(recommendation_router, prefix="/api/v1/llm")
+app.include_router(test_router, prefix="/api/v1/llm")  # 테스트 페이지
 
 
 # [중요 4] Mattermost 알림 설정

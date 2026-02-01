@@ -79,6 +79,10 @@ class Sport(Base):
     # 운동 명칭: 예) "Squat", "PushUp", "Plank" 등
     name = Column(String(20), nullable=False)
 
+    # 운동 부위: 운동 종목별 타겟 근육 부위
+    # 예) "하체", "상체", "전신", "코어" 등
+    sports_part_name = Column(String(50), nullable=True)
+
     # [관계 설정]
     # Sport(1) : HealthLog(N) -> 하나의 운동 종목은 여러 기록에 참조됨
     health_logs = relationship("HealthLog", back_populates="sport")
@@ -120,7 +124,7 @@ class HealthLog(Base):
     __tablename__ = "health_logs"
 
     # 기본키 (PK)
-    body_log_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
+    health_log_id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
 
     # [외래키] 어떤 유저의 기록인지
     user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False)
@@ -155,6 +159,9 @@ class HealthLog(Base):
     arm_length_l = Column(Float, nullable=True)  # 하박 길이 (팔꿈치~손목)
     has_disease = Column(Boolean, nullable=True)  # 기저 질환 여부 (운동 강도 추천용)
 
+    # 근활성도 데이터: AI 모델에서 추론한 EMG 평균값
+    muscle_activity = Column(Integer, nullable=True)
+
     # [관계 설정]
     user = relationship("User", back_populates="health_logs")
     sport = relationship("Sport", back_populates="health_logs")
@@ -176,8 +183,8 @@ class GameLog(Base):
     boss_id = Column(BigInteger, ForeignKey("bosses.boss_id"), nullable=False)
 
     
-    body_log_id = Column(
-        BigInteger, ForeignKey("health_logs.body_log_id"), nullable=True
+    health_log_id = Column(
+        BigInteger, ForeignKey("health_logs.health_log_id"), nullable=True
     )
 
     avg_accuracy = Column(Float, default=0.0)

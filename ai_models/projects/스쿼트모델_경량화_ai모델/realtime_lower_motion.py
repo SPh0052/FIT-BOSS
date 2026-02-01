@@ -5,6 +5,9 @@
 - Base+Squat (36): 관절각도(6) + 뼈단위벡터(21) + 보조(2) + 스쿼트특화(7)
 - Motion (13): 속도(6) + 가속도(6) + 크기(1)
 
+타겟 근육: 햄스트링 (L_Ham, R_Ham)
+출력: 좌/우 평균 EMG 값 (0-100 INT)
+
 실행: python realtime_lower_motion.py
 종료: 'q' 키
 """
@@ -14,6 +17,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import mediapipe as mp
+import requests
 from collections import deque
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -21,9 +25,18 @@ DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 SEQ_LEN = 30
 INPUT_DIM = 49
-OUTPUT_DIM = 6
+OUTPUT_DIM = 6  # 모델 출력 (재훈련 전까지 유지)
+
+# ========== 스쿼트 타겟 근육 설정 ==========
+# 모델 출력 인덱스: [L_Quad(0), R_Quad(1), L_Ham(2), R_Ham(3), L_Glutt(4), R_Glutt(5)]
+TARGET_MUSCLE_INDICES = [2, 3]  # L_Ham, R_Ham (햄스트링)
+TARGET_MUSCLE_NAME = "햄스트링"
+SPORTS_ID = 1  # 스쿼트
 
 MUSCLE_NAMES = ['L_Quad', 'R_Quad', 'L_Ham', 'R_Ham', 'L_Glutt', 'R_Glutt']
+
+# ========== 백엔드 API 설정 ==========
+BACKEND_URL = "http://127.0.0.1:8000/api/v1/llm/exercise/muscle-activity"
 MUSCLE_COLORS = [
     (255, 100, 100), (100, 100, 255),  # Quad
     (100, 255, 100), (255, 255, 100),  # Ham
@@ -271,14 +284,56 @@ emg_history = deque(maxlen=100)
 knee_angle_history = deque(maxlen=100)  # 무릎 각도 히스토리 (그래프용)
 
 
-# ========== 표시할 근육 (가장 정확한 근육군: 햄스트링) ==========
+# ========== 표시할 근육 (타겟: 햄스트링) ==========
 # L_Ham: R² = 0.7853 (index 2)
 # R_Ham: R² = 0.8053 (index 3)
-# 평균 R² = 0.7953 (가장 높음)
 DISPLAY_MUSCLES = [
     (2, 'L_Ham', (100, 255, 100), 0.7853),    # BGR: 초록
     (3, 'R_Ham', (100, 200, 100), 0.8053),    # BGR: 진한 초록
 ]
+
+
+def get_target_emg_average(emg_output: np.ndarray) -> int:
+    """
+    타겟 근육(햄스트링)의 좌/우 평균 EMG 값 반환 (0-100 INT)
+
+    Args:
+        emg_output: 모델 출력 (6개 근육, 0.0-1.0 범위)
+
+    Returns:
+        평균 EMG 값 (0-100 정수)
+    """
+    target_values = [emg_output[idx] for idx in TARGET_MUSCLE_INDICES]
+    avg_value = sum(target_values) / len(target_values)
+    # 0.0-1.0 → 0-100 변환
+    return int(round(avg_value * 100))
+
+
+def send_to_backend(user_id: int, emg_value: int, health_log_id: int = None) -> dict:
+    """
+    근활성도 데이터를 백엔드로 전송
+
+    Args:
+        user_id: 사용자 ID
+        emg_value: EMG 평균값 (0-100)
+        health_log_id: 기존 health_log ID (업데이트 시)
+
+    Returns:
+        API 응답
+    """
+    payload = {
+        "user_id": user_id,
+        "sports_id": SPORTS_ID,
+        "muscle_activity": emg_value
+    }
+    if health_log_id:
+        payload["health_log_id"] = health_log_id
+
+    try:
+        response = requests.post(BACKEND_URL, json=payload, timeout=5)
+        return response.json()
+    except Exception as e:
+        return {"success": False, "message": str(e)}
 
 
 def compute_knee_angle_degrees(joints):
@@ -471,8 +526,14 @@ cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 current_emg = np.zeros(OUTPUT_DIM)
 current_depth = 0.0
 current_motion = 0.0
+current_target_emg = 0  # 타겟 근육 평균 EMG (0-100)
 
-print("실행 중... 'q'를 눌러 종료")
+# 사용자 ID (테스트용, 실제로는 로그인 정보에서 가져와야 함)
+USER_ID = 1
+
+print(f"타겟 근육: {TARGET_MUSCLE_NAME} (indices: {TARGET_MUSCLE_INDICES})")
+print(f"운동 종목: 스쿼트 (sports_id: {SPORTS_ID})")
+print("실행 중... 'q'를 눌러 종료, 's'를 눌러 현재 EMG 저장")
 
 while True:
     ret, frame = cap.read()
@@ -533,6 +594,8 @@ while True:
             with torch.no_grad():
                 pred = model(seq_tensor)
                 current_emg = pred[0, -1, :].cpu().numpy()
+                # 타겟 근육(햄스트링) 평균 계산
+                current_target_emg = get_target_emg_average(current_emg)
 
         emg_history.append(current_emg.copy())
 
@@ -583,10 +646,24 @@ while True:
     cv2.putText(canvas, f'Buffer: {len(feature_buffer)}/{SEQ_LEN}',
                 (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
 
+    # 타겟 EMG 값 표시 (백엔드 저장용)
+    cv2.putText(canvas, f'{TARGET_MUSCLE_NAME} EMG: {current_target_emg}',
+                (10, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+    cv2.putText(canvas, "Press 's' to save",
+                (10, 75), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1)
+
     cv2.imshow('Squat EMG - Hamstring L/R', canvas)
 
-    if cv2.waitKey(1) & 0xFF == ord('q'):
+    key = cv2.waitKey(1) & 0xFF
+    if key == ord('q'):
         break
+    elif key == ord('s'):
+        # 현재 EMG 값을 백엔드에 저장
+        result = send_to_backend(USER_ID, current_target_emg)
+        if result.get("success"):
+            print(f"[저장 완료] {TARGET_MUSCLE_NAME} EMG: {current_target_emg} → health_log_id: {result.get('health_log_id')}")
+        else:
+            print(f"[저장 실패] {result.get('message')}")
 
 cap.release()
 cv2.destroyAllWindows()
