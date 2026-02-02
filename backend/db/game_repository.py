@@ -46,7 +46,7 @@ class GameRepository:
         
             # [수정 전] muscle_activity=0 
             # [수정 후] 빈 딕셔너리 {} 또는 None (NULL 허용 시)
-            muscle_activity={}
+            muscle_activity=0
         )
         db.add(new_health)
         db.commit()
