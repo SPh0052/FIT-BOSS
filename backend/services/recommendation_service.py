@@ -56,13 +56,10 @@ class RecommendationService:
         }
 
         # 6. LLM 추천 호출
-        print(f"[DEBUG] user_data for LLM: {user_data}")
         llm_response = await self.gemini.recommend_routine(user_data)
-        print(f"[DEBUG] LLM response: {llm_response[:500] if llm_response else 'None'}")
 
         # 7. 응답 파싱
         recommendation_result = self._parse_recommendation_response(llm_response)
-        print(f"[DEBUG] Parsed result: {recommendation_result}")
 
         return RoutineRecommendationRes(
             user_id=req.user_id,

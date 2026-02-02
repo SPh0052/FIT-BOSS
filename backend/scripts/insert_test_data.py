@@ -5,28 +5,34 @@ FIT-BOSS LLM 추천 로직 테스트용 더미 데이터 삽입 스크립트
 """
 import sys
 import os
+import logging
 
-# 상위 디렉토리를 path에 추가
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+logging.basicConfig(level=logging.INFO, format='%(message)s')
+logger = logging.getLogger(__name__)
 
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 from db.database import SessionLocal
 from db.models import User, BodyLog, HealthLog
 
+# 테스트용 가상 이메일 (실제 이메일로 교체하여 사용)
+TEST_USER_EMAIL = "testuser@example.com"
+
 def insert_test_data():
     db: Session = SessionLocal()
 
     try:
-        # 1. 사용자 조회 (dlals335@gmail.com)
-        user = db.query(User).filter(User.email == "dlals335@gmail.com").first()
+        # 1. 사용자 조회
+        user = db.query(User).filter(User.email == TEST_USER_EMAIL).first()
 
         if not user:
-            print("[ERROR] User not found: dlals335@gmail.com")
-            print("        Please login first to create user.")
+            logger.error(f"User not found: {TEST_USER_EMAIL}")
+            logger.info("Please login first to create user.")
             return
 
-        print(f"[OK] User found: {user.name} (user_id: {user.user_id})")
+        logger.info(f"[OK] User found: {user.name} (user_id: {user.user_id})")
 
         # 2. 기존 테스트 데이터 정리 (최근 7일 이내 데이터)
         week_ago = datetime.now() - timedelta(days=7)
@@ -41,7 +47,7 @@ def insert_test_data():
             BodyLog.recorded_at >= week_ago
         ).delete()
 
-        print(f"[CLEANUP] Deleted: health_logs {deleted_health}, body_logs {deleted_body}")
+        logger.info(f"[CLEANUP] Deleted: health_logs {deleted_health}, body_logs {deleted_body}")
 
         # 3. body_logs: 운동 부족 체형 데이터 삽입
         body_log = BodyLog(
@@ -49,22 +55,17 @@ def insert_test_data():
             recorded_at=datetime.now(),
             height=175.0,
             weight=78.0,
-            skeletal_muscle=25.0,  # 낮음 (평균 남성 30kg+)
-            body_fat=26.5,         # 높음 (과체중 기준)
+            skeletal_muscle=25.0,
+            body_fat=26.5,
             has_disease=False
         )
         db.add(body_log)
-        print("[OK] body_logs inserted: skeletal_muscle=25kg, body_fat=26.5%")
+        logger.info("[OK] body_logs inserted: skeletal_muscle=25kg, body_fat=26.5%")
 
         # 4. health_logs: 최근 3일간 상체(이두) 과훈련 데이터
-        # sports_id=2: DumbbellCurl (이두박근) - DB 기준!
-
         test_data = [
-            # 3일 전
             {"days_ago": 3, "sets": [(1, 15, 82), (2, 12, 85), (3, 10, 88), (4, 8, 90)]},
-            # 2일 전
             {"days_ago": 2, "sets": [(1, 15, 84), (2, 12, 87), (3, 10, 89), (4, 8, 91)]},
-            # 1일 전 (어제)
             {"days_ago": 1, "sets": [(1, 15, 85), (2, 12, 88), (3, 10, 90), (4, 8, 92)]},
         ]
 
@@ -75,7 +76,7 @@ def insert_test_data():
             for set_num, count, muscle_activity in day_data["sets"]:
                 health_log = HealthLog(
                     user_id=user.user_id,
-                    sports_id=2,  # 덤벨컬
+                    sports_id=2,  # DumbbellCurl
                     recorded_at=recorded_at,
                     set_count=set_num,
                     count=count,
@@ -85,30 +86,16 @@ def insert_test_data():
                 db.add(health_log)
                 inserted_count += 1
 
-        print(f"[OK] health_logs inserted: {inserted_count} records (dumbbell curl, muscle_activity 82~92)")
+        logger.info(f"[OK] health_logs inserted: {inserted_count} records (dumbbell curl, muscle_activity 82~92)")
 
-        # 5. 커밋
         db.commit()
-        print("\n" + "="*50)
-        print("TEST DATA INSERTION COMPLETE!")
-        print("="*50)
-        print(f"""
-Test Scenario:
-- User: {user.name} ({user.email})
-- Skeletal Muscle: 25kg (low)
-- Body Fat: 26.5% (high)
-- Recent 3 days: Dumbbell curl (biceps) overtraining (muscle_activity 82~92)
-- Lower body workout: 0 records
-
-Expected AI Recommendation:
-- focus_area: "lower body" or "quadriceps"
-- exercises: squat, side lunge, etc.
-- reasoning: "upper body overtraining + lack of lower body exercise"
-        """)
+        logger.info("\n" + "="*50)
+        logger.info("TEST DATA INSERTION COMPLETE!")
+        logger.info("="*50)
 
     except Exception as e:
         db.rollback()
-        print(f"[ERROR] {e}")
+        logger.error(f"Error: {e}")
         raise
     finally:
         db.close()

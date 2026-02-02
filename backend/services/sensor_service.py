@@ -1,10 +1,13 @@
 # services/sensor_service.py
 
+import logging
 from sqlalchemy.orm import Session
 from schemas.sensor_schemas import SensorDataReq, SensorDataRes
 from schemas.llm_schemas import MuscleActivityRequest, MuscleActivityResponse
 from db.models import HealthLog
 from fastapi import HTTPException
+
+logger = logging.getLogger(__name__)
 
 # [설정] 근육 활성화로 판단할 임계값
 EMG_THRESHOLD = 500 
@@ -25,7 +28,6 @@ async def process_sensor_data(data: dict) -> SensorDataRes:
         
         status_msg = "Muscle Activated!" if is_muscle_active else "Idle"
 
-        print(f"[Sensor] TS: {sensor_data.ts} | EMG: {raw_emg} | State: {status_msg}")
 
         # 5. 결과 반환
         return SensorDataRes(
@@ -36,7 +38,7 @@ async def process_sensor_data(data: dict) -> SensorDataRes:
         )
 
     except Exception as e:
-        print(f"[Error] Sensor Data Parsing Failed: {e}")
+        logger.error(f"Sensor data parsing failed: {e}")
         return SensorDataRes(
             status="error",
             message=str(e),
@@ -71,8 +73,6 @@ def create_muscle_activity_log(db: Session, data: MuscleActivityRequest) -> Musc
         db.commit()
         db.refresh(new_log)
 
-        print(f"[Sensor] Muscle activity saved: user={data.user_id}, sport={data.sports_id}, activity={data.muscle_activity}, log_id={new_log.health_log_id}")
-
         return MuscleActivityResponse(
             success=True,
             message="근활성도 데이터가 성공적으로 저장되었습니다.",
@@ -81,5 +81,5 @@ def create_muscle_activity_log(db: Session, data: MuscleActivityRequest) -> Musc
 
     except Exception as e:
         db.rollback()
-        print(f"[Error] Muscle activity save failed: {e}")
+        logger.error(f"Muscle activity save failed: {e}")
         raise HTTPException(status_code=500, detail=f"근활성도 저장 실패: {str(e)}")

@@ -55,22 +55,22 @@ async def end_game_session_debug(
 #     db: Session = Depends(get_db)
 # ):
 #     print("\n🏁 [DEBUG] 게임 종료(/end) 요청이 서버에 도착했습니다!")
-    
+
 #     try:
 #         # 1. 유니티가 보낸 날것의 JSON 데이터를 받습니다.
 #         raw_body = await request.json()
-        
+
 #         # 2. 콘솔에 예쁘게 출력합니다.
 #         print("📦 [Raw Data from Unity]:")
 #         print(json.dumps(raw_body, indent=4, ensure_ascii=False))
-        
+
 #         # 3. 데이터 구조 눈으로 확인하기
 #         # - game_stats 라는 키가 있는가?
 #         # - exercise_stats 라는 키가 있는가?
 #         # - 아니면 그냥 score, count가 바깥에 나와있는가?
-        
+
 #         return {"status": "SUCCESS", "message": "데이터 확인 완료. 로그를 보세요."}
-        
+
 #     except Exception as e:
 #         print(f"❌ [ERROR] 데이터 수신 중 에러 발생: {e}")
 #         return {"status": "ERROR", "message": str(e)}
