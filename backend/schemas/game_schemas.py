@@ -1,32 +1,13 @@
-# schemas.py
-
-# Pydantic의 핵심 클래스인 BaseModel을 임포트합니다. 
-# 모든 스키마(DTO) 클래스는 이 BaseModel을 상속받아 데이터 검증 기능을 사용합니다.
-from pydantic import BaseModel
-
-# 타입 힌팅을 위한 모듈을 임포트합니다.
-# Optional: 해당 필드가 필수값이 아님(None 가능)을 명시할 때 사용합니다.
+from pydantic import BaseModel, ConfigDict
 from typing import Optional
-from pydantic import ConfigDict 
-
-
-
 
 # [Request] 게임 시작 요청
 class GameStartReq(BaseModel):
     user_id: int
     boss_id: int
-    sports_id: int  # 이번 판에 수행할 운동 종목 (스쿼트 등)
+    sports_id: int
 
-# [Sub-Schema] 유저 신체 보정 데이터 (AI 전송용)
-class UserCalibrationData(BaseModel):
-    height: Optional[float] = None
-    weight: Optional[float] = None
-    inseam: Optional[float] = None
-    arm_length_u: Optional[float] = None
-    arm_length_l: Optional[float] = None
-
-# [Sub-Schema] 보스 정보
+# [Sub-Schema] 보스 정보 (C# 확장을 대비해 유지)
 class BossInfoDTO(BaseModel):
     boss_id: int
     name: str
@@ -34,50 +15,60 @@ class BossInfoDTO(BaseModel):
     limit_time: int
     asset_path: str
 
+# [Sub-Schema] 유저 신체 보정 데이터
+class UserCalibrationData(BaseModel):
+    height: Optional[float] = None
+    weight: Optional[float] = None
+    inseam: Optional[float] = None
+    arm_length_u: Optional[float] = None
+    arm_length_l: Optional[float] = None
+
 # [Response] 게임 시작 응답
 class GameStartRes(BaseModel):
-       # ✅ Unity 호환 핵심: log_id 제공
     log_id: int
-
-    # ✅ 기존 호환용(원하면 유지). 필요 없으면 제거 가능
     session_id: Optional[int] = None
-
-    # ✅ MVP 안정화: Optional 처리
+    message: str
+    
+    # 유니티 GameStartResponse에는 없지만, 보내줘도 유니티가 무시하므로 에러 안 남
     boss_info: Optional[BossInfoDTO] = None
     user_calibration: Optional[UserCalibrationData] = None
 
-    message: str
-
     model_config = ConfigDict(from_attributes=True)
 
+# ----------------------------------------------------
 
+# [Sub-Schema] 게임 통계 (유니티 GameStats와 매칭)
 class GameStatsDTO(BaseModel):
     score: int
     total_damage: int
     avg_accuracy: float
-    avg_emg_value: int
+    avg_emg_value: int  # DB모델이 Int로 변경되었으므로 Int 유지
 
-# [Sub-Schema] 운동 수행 통계
+# [Sub-Schema] 운동 통계 (유니티 ExerciseStats와 매칭)
 class ExerciseStatsDTO(BaseModel):
-    count: int              # 운동 횟수
-    burned_calories: float  # 소모 칼로리
+    count: int
+    burned_calories: float
 
-# [Request] 게임 종료 요청
+# [Request] 게임 종료 요청 (C# GameEndRequest와 매칭)
 class GameEndReq(BaseModel):
-    log_id: int             # 게임 세션 ID (game_log_id)
+    log_id: int
+    
+    # 🚨 [핵심 수정] 유니티가 session_id를 보내므로 여기도 있어야 함 (Optional 처리)
+    session_id: Optional[int] = None 
+    
     user_id: int
     boss_id: int
-    sports_id: int          # 수행한 운동 종목
+    sports_id: int
     is_clear: bool
-    play_time: int          # 실제 플레이 시간(초)
+    play_time: int
     
+    # 중첩 객체 매칭
     game_stats: GameStatsDTO
     exercise_stats: ExerciseStatsDTO
 
 # [Response] 게임 종료 응답
 class GameEndRes(BaseModel):
-    log_id: int               # ✅ 추가(권장)
-    # session_id:int  
+    log_id: int
     is_clear: bool
     final_score: int
     message: str
