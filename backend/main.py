@@ -153,10 +153,10 @@ app.include_router(llm_router.router)                                      # /ap
 # app.include_router(test_router.router, prefix="/api/v1/test", tags=["Test"])
 
 # 3. [NEW] LLM 추론 기능 라우터 등록 -> /api/v1/llm/...
-app.include_router(exercise_router, prefix="/api/v1/llm")
-app.include_router(analysis_router, prefix="/api/v1/llm")
-app.include_router(recommendation_router, prefix="/api/v1/llm")
-app.include_router(test_router, prefix="/api/v1/llm")  # 테스트 페이지
+# app.include_router(exercise_router, prefix="/api/v1/llm")
+# app.include_router(analysis_router, prefix="/api/v1/llm")
+# app.include_router(recommendation_router, prefix="/api/v1/llm")
+# app.include_router(test_router, prefix="/api/v1/llm")  # 테스트 페이지
 
 
 # ==========================================
@@ -171,7 +171,7 @@ def send_mattermost_alert(error_msg: str):
         return
 
     payload = {
-        "text": f":boom: **[Server Error]** FastAPI에서 예외가 발생했습니다.\n```python\n{error_msg}\n```",
+        "text": f"# :alert_siren: **[Server Error]** :alert_siren: \n```log\n{error_msg}\n```",
         "username": "Backend Error Bot",
         "icon_url": "https://mattermost.com/wp-content/uploads/2022/02/icon_WS.png",
     }
