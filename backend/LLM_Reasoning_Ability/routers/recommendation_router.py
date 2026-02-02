@@ -5,7 +5,7 @@ from typing import Optional
 import sys
 sys.path.append('../..')
 
-from database import get_db
+from db.database import get_db
 from ..schemas import RecommendationReq, RoutineRecommendationRes
 from ..services.recommendation_service import RecommendationService
 

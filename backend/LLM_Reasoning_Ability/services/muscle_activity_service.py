@@ -6,7 +6,7 @@ from datetime import datetime
 import sys
 sys.path.append('..')
 
-from models import HealthLog, Sport, User
+from db.models import HealthLog, Sport, User
 from ..config import SPORT_MUSCLE_MAPPING, SPORT_ID_MUSCLE_MAPPING, MUSCLE_NAME_KR
 from ..schemas import MuscleActivityReq, MuscleActivityRes
 

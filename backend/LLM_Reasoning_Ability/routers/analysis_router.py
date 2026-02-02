@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 import sys
 sys.path.append('../..')
 
-from database import get_db
+from db.database import get_db
 from ..schemas import WorkoutAnalysisReq, WorkoutAnalysisRes
 from ..services.analysis_service import AnalysisService
 
