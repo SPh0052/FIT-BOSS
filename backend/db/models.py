@@ -173,21 +173,9 @@ class HealthLog(Base):
     plan_achieved = Column(Float, nullable=False, default=0.0)
     exercise_goal = Column(String(255), nullable=True)
     exercise_goal_time = Column(Time, nullable=True)
-
-    # --- [상세 신체 정보 / 인바디 데이터] ---
-    skeletal_muscle = Column(Float, nullable=True)  # 골격근량 (kg)
-    body_fat = Column(Float, nullable=True)  # 체지방률 (%)
-    inseam = Column(
-        Float, nullable=True
-    )  # 인심(다리 길이) - 자전거 피팅 등에 활용 가능
-    arm_length_u = Column(Float, nullable=True)  # 상박 길이 (어깨~팔꿈치)
-    arm_length_l = Column(Float, nullable=True)  # 하박 길이 (팔꿈치~손목)
-    has_disease = Column(Boolean, nullable=True)  # 기저 질환 여부 (운동 강도 추천용)
-
-    # 근활성도 데이터: AI 모델에서 추론한 EMG 평균값
-    muscle_activity = Column(Integer, nullable=True)
-
-    # [관계 설정]
+    muscle_activity = Column(Integer, nullable=True)  # EMG 평균값 (0-100)
+    
+    # 관계 설정
     user = relationship("User", back_populates="health_logs")
     sport = relationship("Sport", back_populates="health_logs")
     game_log = relationship("GameLog", back_populates="health_log", uselist=False)

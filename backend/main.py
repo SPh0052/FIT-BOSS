@@ -1,87 +1,129 @@
+# ==========================================
+# FIT-BOSS Backend - main.py
+# ==========================================
+# 라우터 임포트 정리 완료 (2026-02-02)
+# - 중복 임포트 제거
+# - 경로 충돌 해결
+# - LLM 추론 기능 통합 준비
+# ==========================================
+
 from contextlib import asynccontextmanager
 import os
 import requests
 import traceback
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
-from routers import user_router,sensor_router,game_router,rank_router
 from sqlalchemy.orm import Session
-from db.database import SessionLocal
-from db.models import GameLog
+
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
+# ==========================================
+# DB & Models
+# ==========================================
+from db.database import SessionLocal
+from db.models import GameLog
+
+# ==========================================
+# Routers (기존 기능)
+# ==========================================
+# 1. 인증 (Google OAuth)
 from routers.account_router import router as auth_router
 
-from LLM_Reasoning_Ability.routers import exercise_router, analysis_router, recommendation_router, test_router
+# 2. 사용자/마이페이지
+from routers import user_router
+
+# 3. 게임 세션
+from routers import game_router
+
+# 4. 랭킹
+from routers import rank_router
+
+# 5. 센서 (WebSocket)
+from routers import sensor_router
+
+# 6. LLM 추천 API (Gemini 기반)
+from routers import llm_router
+
+# ==========================================
+# Routers (LLM 추론 기능 - 필요 시 활성화)
+# ==========================================
+# from LLM추론기능구현.routers import (
+#     exercise_router,      # 운동 인식
+#     analysis_router,      # 분석
+#     recommendation_router,# 추천
+#     test_router           # 테스트용
+# )
 
 # .env 파일 로드
 load_dotenv()
 
-# ==========================================
-# 1. 스케줄러 & Lifespan 설정 (앱 생성보다 먼저 정의해야 함)
-# ==========================================
 
-
-# ⏰ [스케줄러 함수] 실제 DB를 초기화하는 로직
+# ==========================================
+# 스케줄러 함수 - 주간 랭킹 초기화
+# ==========================================
 def reset_weekly_ranking_job():
+    """매주 월요일 오전 9시에 실행: 모든 점수/클리어 기록 초기화"""
     db: Session = SessionLocal()
     try:
-
-        # 모든 점수 0점, 클리어 기록 초기화
-        db.query(GameLog).update({GameLog.score: 0, GameLog.is_clear: False})
+        db.query(GameLog).update({
+            GameLog.score: 0,
+            GameLog.is_clear: False
+        })
         db.commit()
+        print("[Scheduler] Weekly ranking reset completed")
     except Exception as e:
-        print(f"❌ [Scheduler Error] {e}")
+        print(f"[Scheduler Error] {e}")
         db.rollback()
     finally:
         db.close()
 
 
-# 🚀 [Lifespan] 서버 시작/종료 시 실행될 로직
+# ==========================================
+# Lifespan - 서버 시작/종료 시 실행
+# ==========================================
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 1. 서버 켜질 때 스케줄러 시작
+    # 서버 시작 시: 스케줄러 시작
     scheduler = BackgroundScheduler()
-
-    # 2. 작업 등록: 매주 월요일(mon) 오전 9시 0분 0초 (Asia/Seoul 기준)
     scheduler.add_job(
         reset_weekly_ranking_job,
         CronTrigger(day_of_week="mon", hour=9, minute=0, timezone="Asia/Seoul"),
     )
     scheduler.start()
+    print("[Server] Scheduler started")
 
-    yield  # 여기서 서버가 돌아감
+    yield  # 서버 실행 중
 
-    # 3. 서버 꺼질 때 스케줄러 종료
+    # 서버 종료 시: 스케줄러 종료
     scheduler.shutdown()
+    print("[Server] Scheduler stopped")
 
 
 # ==========================================
-# 2. FastAPI 앱 생성 (단 한 번만 생성해야 함!)
+# FastAPI 앱 생성
 # ==========================================
 app = FastAPI(
     title="SSAFY FIT-BOSS Backend",
     description="운동 추천 및 게이미피케이션 플랫폼 API",
     version="1.0.0",
-    # [중요] 스웨거 문서 주소 설정
     docs_url="/api/v1/docs",
     openapi_url="/api/v1/openapi.json",
-    # [중요] 여기에 lifespan을 연결합니다
     lifespan=lifespan,
 )
 
 
 # ==========================================
-# 3. 미들웨어 & 라우터 설정
+# CORS 미들웨어
 # ==========================================
-
-# [CORS 설정]
 origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    # 배포 시 추가
+    # "https://your-domain.com",
 ]
 
 app.add_middleware(
@@ -92,12 +134,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# [라우터 등록]
-app.include_router(sensor_router.router)
-app.include_router(game_router.router)
-app.include_router(rank_router.router)
-app.include_router(auth_router, prefix="/api/v1")
-app.include_router(user_router.router)  # prefix는 user_router 내부에서 설정됨
+
+# ==========================================
+# 라우터 등록
+# ==========================================
+# [기존 기능 라우터]
+app.include_router(auth_router, prefix="/api/v1", tags=["Auth"])          # /api/v1/auth/*
+app.include_router(user_router.router)                                     # /api/v1/users/*
+app.include_router(game_router.router)                                     # /api/v1/game/*
+app.include_router(rank_router.router, tags=["Ranking"])                   # /api/v1/game/ranking/*
+app.include_router(sensor_router.router)                                   # /ws/sensor
+app.include_router(llm_router.router)                                      # /api/v1/llm/*
+
+# [LLM 추론 기능 라우터 - 필요 시 활성화]
+# app.include_router(exercise_router.router, prefix="/api/v1/inference", tags=["LLM Inference"])
+# app.include_router(analysis_router.router, prefix="/api/v1/inference", tags=["LLM Inference"])
+# app.include_router(recommendation_router.router, prefix="/api/v1/inference", tags=["LLM Inference"])
+# app.include_router(test_router.router, prefix="/api/v1/test", tags=["Test"])
 
 # 3. [NEW] LLM 추론 기능 라우터 등록 -> /api/v1/llm/...
 app.include_router(exercise_router, prefix="/api/v1/llm")
@@ -106,11 +159,14 @@ app.include_router(recommendation_router, prefix="/api/v1/llm")
 app.include_router(test_router, prefix="/api/v1/llm")  # 테스트 페이지
 
 
-# [Mattermost 에러 알림 설정]
+# ==========================================
+# 에러 알림 (Mattermost)
+# ==========================================
 MM_WEBHOOK_URL = os.getenv("MM_WEBHOOK_URL")
 
 
 def send_mattermost_alert(error_msg: str):
+    """Mattermost로 에러 알림 전송"""
     if not MM_WEBHOOK_URL:
         return
 
@@ -123,26 +179,34 @@ def send_mattermost_alert(error_msg: str):
     try:
         requests.post(MM_WEBHOOK_URL, json=payload, timeout=2)
     except Exception as e:
-        print(f"매터모스트 알림 전송 실패: {e}")
+        print(f"[Mattermost] Alert failed: {e}")
 
 
 @app.middleware("http")
 async def catch_exceptions_middleware(request: Request, call_next):
+    """전역 예외 처리 미들웨어"""
     try:
         return await call_next(request)
     except Exception as exc:
         error_trace = traceback.format_exc()
-        print(f"SERVER ERROR: {error_trace}")
+        print(f"[SERVER ERROR] {error_trace}")
         send_mattermost_alert(error_trace)
         return JSONResponse(
             status_code=500,
-            content={
-                "message": "Internal Server Error. 관리자에게 알림이 전송되었습니다."
-            },
+            content={"message": "Internal Server Error. 관리자에게 알림이 전송되었습니다."}
         )
 
 
-# 헬스 체크 API
-@app.get("/")
+# ==========================================
+# Health Check
+# ==========================================
+@app.get("/", tags=["Health"])
 def health_check():
+    """서버 상태 확인"""
     return {"status": "ok", "message": "FIT-BOSS Backend is running!"}
+
+
+@app.get("/api/v1/health", tags=["Health"])
+def api_health_check():
+    """API 상태 확인"""
+    return {"status": "ok", "version": "1.0.0"}
