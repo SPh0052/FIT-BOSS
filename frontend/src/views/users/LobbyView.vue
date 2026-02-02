@@ -167,10 +167,10 @@ const userName = ref('Player');
 const myUserId = ref(null);
 const isLoading = ref(false);
 
-// 로컬/배포
+// 로컬/배포 환경 변수
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
-// 타이핑 텍스트
+// 타이핑 텍스트 효과
 const typingText = ref('');
 const fullText = "SYSTEM READY! WELCOME BACK, CHALLENGER!";
 let i = 0;
@@ -183,7 +183,7 @@ const typeWriter = () => {
   }
 };
 
-// 파티클 스타일
+// 파티클 스타일 생성
 const getParticleStyle = () => {
   const size = Math.random() * 5 + 2;
   return {
@@ -204,7 +204,7 @@ const handleLogout = () => {
   router.replace('/');
 };
 
-// 게임 시작 (API 호출 -> 성공 시 딥링크 실행)
+// 게임 시작 (API 호출 -> 성공 시 게임 페이지로 이동)
 const startGame = async () => {
   console.log('%c[GameStart] 함수 시작', 'color: lime; font-weight: bold;');
 
@@ -218,16 +218,17 @@ const startGame = async () => {
     return;
   }
 
-  // ⚠️ 만약 onMounted에서 프로필 로딩이 실패해서 myUserId가 없을 경우를 대비
+  // ⚠️ myUserId가 없을 경우 방어 코드
   if (!myUserId.value) {
     console.warn('[GameStart] 유저 ID가 아직 로드되지 않았습니다.');
-    // 필요하다면 여기서 다시 프로필 조회 로직을 수행하거나 에러 처리
+    Swal.fire({ icon: 'error', title: '오류', text: '유저 정보를 불러오는 중입니다. 잠시 후 다시 시도해주세요.' });
+    isLoading.value = false;
+    return;
   }
 
   try {
     console.log('[GameStart] API 요청 시도: POST /api/v1/game/start');
     
-    // ✅ [수정됨] user_id를 동적으로 추가
     const requestBody = { 
       boss_id: 1,       // 선택된 보스 ID
       sports_id: 1,     // 선택된 운동 ID
@@ -236,25 +237,24 @@ const startGame = async () => {
 
     console.log('[GameStart] 요청 바디:', requestBody);
 
+    // 1️⃣ [STEP 1] 게임 세션 생성 요청
     await axios.post(`${API_BASE_URL}/game/start`, 
       requestBody, 
       { headers: { Authorization: `Bearer ${token}` } }
     );
 
-    console.log('[GameStart] API 요청 성공 (200 OK). 게임 클라이언트 실행 시도...');
+    console.log('[GameStart] API 요청 성공 (200 OK). 게임 페이지로 이동합니다.');
 
-    // 2️⃣ [STEP 2] 게임 클라이언트(Deep Link) 실행
-    const scheme = `fitboss://start?token=${token}`;
-    window.location.href = scheme;
-
-    // 3️⃣ [STEP 3] 설치 확인/실행 감지 타이머
-    setTimeout(() => {
-      if (!document.hidden) {
-        const move = confirm("게임이 반응하지 않나요?\n설치 페이지로 이동하시겠습니까?");
-        if (move) router.push('/download');
+    // 2️⃣ [STEP 2] WebGL 게임 페이지로 이동 (쿼리 스트링 전달)
+    // 🚨 수정됨: fitboss:// 딥링크 대신 웹 URL 이동 방식을 사용합니다.
+    // Unity WebGL이 로드되는 라우트가 '/game'이라고 가정합니다.
+    router.push({
+      path: '/game',
+      query: {
+        token: token,
+        userId: myUserId.value
       }
-      isLoading.value = false;
-    }, 5000);
+    });
 
   } catch (error) {
     console.error('[GameStart] API 호출 또는 실행 중 오류:', error);
@@ -274,9 +274,11 @@ const startGame = async () => {
       title: '게임 시작 실패',
       text: errorMsg
     });
+  } finally {
     isLoading.value = false;
   }
 };
+
 // 더미: 개인 피트니스 모드
 const startPersonalFitness = () => {
   alert("개인 피트니스 모드는 현재 더미 버튼입니다. (추후 연결 예정)");
@@ -313,7 +315,6 @@ onMounted(async () => {
   }
 });
 </script>
-
 <style scoped>
 @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Pretendard:wght@300;400;600;700;800&display=swap');
 
