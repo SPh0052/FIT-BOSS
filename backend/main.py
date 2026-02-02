@@ -6,12 +6,15 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
-from routers import user_router,sensor_router,game_router
-# [중요 1] 라우터 가져오기
-# 1. 기존 로그인 로직 (router.py 파일)
-from router import router as auth_router
-# 2. [NEW] 새로 만든 유저/마이페이지 로직 (routers/user_router.py 파일)
-# 3. [NEW] LLM 추론 기능 라우터
+from routers import user_router,sensor_router,game_router,rank_router
+from sqlalchemy.orm import Session
+from db.database import SessionLocal
+from db.models import GameLog
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+
+from routers.account_router import router as auth_router
+
 from LLM_Reasoning_Ability.routers import exercise_router, analysis_router, recommendation_router, test_router
 
 # .env 파일 로드
