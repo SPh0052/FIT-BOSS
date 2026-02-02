@@ -153,6 +153,12 @@ app.include_router(llm_router.router)                                      # /ap
 # app.include_router(recommendation_router.router, prefix="/api/v1/inference", tags=["LLM Inference"])
 # app.include_router(test_router.router, prefix="/api/v1/test", tags=["Test"])
 
+# 3. [NEW] LLM 추론 기능 라우터 등록 -> /api/v1/llm/...
+app.include_router(exercise_router, prefix="/api/v1/llm")
+app.include_router(analysis_router, prefix="/api/v1/llm")
+app.include_router(recommendation_router, prefix="/api/v1/llm")
+app.include_router(test_router, prefix="/api/v1/llm")  # 테스트 페이지
+
 
 # ==========================================
 # 에러 알림 (Mattermost)
