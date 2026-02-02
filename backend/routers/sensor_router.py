@@ -1,6 +1,6 @@
 # routers/sensor_router.py
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from utils.connection_manager import manager
 import services.sensor_service as sensor_service
 import json
@@ -9,35 +9,37 @@ router = APIRouter(prefix="/ws", tags=["Sensor"])
 
 @router.websocket("/sensor")
 async def websocket_sensor_endpoint(websocket: WebSocket):
-    """
-    [웹소켓] 센서 데이터 실시간 수신 엔드포인트
-    ESP32 -> (PC/Mobile) -> WebSocket -> Here
-    """
     # 1. 연결 수락
     await manager.connect(websocket)
+    print(f"[WS DEBUG] Client Connected: {websocket.client}") # 접속자 IP 확인
     
     try:
         while True:
-            # 2. 데이터 수신 (JSON 형태 기대)
-            # ESP32 Code: "{\"ts\":1234, \"emg\":500}"
-            data = await websocket.receive_json()
+            # [수정 1] receive_json() 대신 receive_text() 사용
+            # 이유: JSON 형식이 깨져서 오면 receive_json은 에러를 뱉지만, receive_text는 일단 받아서 보여줍니다.
+            raw_data = await websocket.receive_text()
             
-            # 3. 서비스 로직 호출 (파싱 및 처리)
-            response = await sensor_service.process_sensor_data(data)
+            # [수정 2] 들어온 원시 데이터 로그 찍기 (여기가 핵심)
+            print(f"[WS RECEIVE] Raw Data: {raw_data}") 
+
+            # 2. 수동 파싱 (여기서 에러나면 ESP32가 보내는 문자열 포맷 문제임)
+            try:
+                data = json.loads(raw_data)
+            except json.JSONDecodeError:
+                print(f"[WS ERROR] JSON 파싱 실패! 받은 데이터: {raw_data}")
+                continue # 다음 루프로 넘어감
+
+            # 3. 서비스 로직 (일단 주석 처리 추천)
+            # 데이터가 잘 들어오는 게 확인될 때까지 서비스 로직은 잠시 꺼두세요.
+            # response = await sensor_service.process_sensor_data(data)
             
-            # 4. 처리 결과 클라이언트로 다시 전송 (게임 엔진 등에서 반응하기 위함)
-            # 필요 없다면 생략 가능하지만, 확인용으로 echo 해주는 것이 좋음
-            await websocket.send_json(response.model_dump())
+            # 4. 에코 (테스트용)
+            # await websocket.send_json({"echo": data})
             
     except WebSocketDisconnect:
-        # 연결 끊김 처리
+        print("[WS DEBUG] Client Disconnected")
         manager.disconnect(websocket)
         
-    except json.JSONDecodeError:
-        # JSON이 아닌 이상한 데이터가 들어왔을 때
-        print("[WS Error] Invalid JSON received")
-        await websocket.send_json({"status": "error", "message": "Invalid JSON format"})
-        
     except Exception as e:
-        print(f"[WS Error] Unexpected error: {e}")
+        print(f"[WS CRITICAL ERROR] {e}")
         manager.disconnect(websocket)
