@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import sys
 sys.path.append('..')
 
-from models import User, HealthLog, GameLog, Sport
+from db.models import User, HealthLog, GameLog, Sport
 from .llm_service import GeminiService
 from .muscle_activity_service import MuscleActivityService
 from ..schemas import (

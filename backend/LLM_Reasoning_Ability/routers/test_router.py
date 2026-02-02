@@ -8,8 +8,8 @@ import random
 import sys
 sys.path.append('../..')
 
-from database import get_db
-from models import User, HealthLog, Sport
+from db.database import get_db
+from db.models import User, HealthLog, Sport
 
 router = APIRouter(prefix="/test", tags=["Test - 테스트 페이지"])
 
