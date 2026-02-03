@@ -13,17 +13,11 @@
                 <a class="navbar-brand fw-bold fst-italic fs-3 text-dark-blue" href="#" @click="router.back()">
                     ⚡ FIT-BOSS <span class="fs-6 fw-normal ms-2 opacity-75">| SYSTEM SYNCHRONIZATION</span>
                 </a>
-                <!-- TODO: 하단 버튼은 시뮬레이션 용임 삭제할 것<div class="d-flex gap-2"> </div> 삭제하고 exit 버튼만 살려놓을것 -->
-                <div class="d-flex gap-2">
-                    <button @click="startSimulation" class="btn btn-sm rounded-pill px-3 fw-bold"
-                        :class="isSimulating ? 'btn-danger' : 'btn-success'">
-                        {{ isSimulating ? 'STOP SIM' : 'TEST DATA' }}
-                    </button>
 
-                    <button @click="router.back()" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold">
-                        EXIT
-                    </button>
-                </div>
+
+                <button @click="router.back()" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold">
+                    EXIT
+                </button>
             </div>
         </nav>
 
@@ -120,7 +114,7 @@
                         <h2 class="fw-bold mb-3 gradient-text-blue">SIGNAL CALIBRATION</h2>
                         <p class="opacity-75 mb-5 fs-5 fw-medium">
                             현재 수신 감도: <strong :class="isConnected ? 'text-success' : 'text-danger'">{{ emgValue
-                                }}</strong>
+                            }}</strong>
                             (mV)
                         </p>
 
@@ -240,63 +234,7 @@ const isConnected = ref(false);
 const emgValue = ref(0);
 const emgHistory = ref(new Array(30).fill(5)); // 초기 그래프 바닥값
 const isFlexing = ref(false);
-/**
- * TODO: 하단 로직은 테스트용임 삭제할 것
- */
-// ===== [추가됨] 더미 데이터 시뮬레이션 =====
-const isSimulating = ref(false);
-let simInterval = null;
 
-const startSimulation = () => {
-    if (isSimulating.value) {
-        // 이미 실행 중이면 멈춤
-        stopSimulation();
-        return;
-    }
-
-    isSimulating.value = true;
-    console.log("🔥 시뮬레이션 모드 시작");
-
-    let time = 0;
-
-    simInterval = setInterval(() => {
-        time += 0.1; // 시간 흐름
-
-        // 1. 기본 노이즈 생성 (100 ~ 500 사이 랜덤)
-        let baseValue = Math.random() * 400 + 100;
-
-        // 2. 3초마다 주기적으로 힘 주기 (Sine 파형 이용)
-        // Math.sin(time)이 양수일 때 큰 값을 더해서 힘을 준 것처럼 꾸밈
-        if (Math.sin(time) > 0.5) {
-            baseValue += 2500; // 힘 빡! (Threshold 2000 넘김)
-        }
-
-        // 3. 데이터 업데이트 (실제 소켓에서 받은 것처럼 처리)
-        const mockValue = Math.floor(baseValue);
-        emgValue.value = mockValue;
-
-        // 그래프용 데이터 밀어넣기
-        emgHistory.value.push(mockValue);
-        if (emgHistory.value.length > 30) {
-            emgHistory.value.shift();
-        }
-
-        // 카운팅 로직 태우기 (Step 4일 때)
-        if (currentStep.value === 4) {
-            checkRepetition(mockValue);
-        }
-
-    }, 100); // 0.1초마다 실행
-};
-
-const stopSimulation = () => {
-    isSimulating.value = false;
-    if (simInterval) clearInterval(simInterval);
-    console.log("🛑 시뮬레이션 종료");
-};
-/**
- * TODO: 상단 로직은 테스트용임 삭제할 것
- */
 // 임계값 설정 (환경에 따라 2000~3000 사이 조절 권장)
 const thresholdUp = 2000;
 const thresholdDown = 1000;
