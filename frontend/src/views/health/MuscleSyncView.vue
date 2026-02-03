@@ -7,13 +7,12 @@
         <div class="bright-background">
             <div class="mesh-gradient"></div>
         </div>
-
-        <nav class="navbar navbar-light bg-transparent px-4 py-3 fixed-top">
+        <nav class="navbar navbar-light bg-transparent px-4 py-3">
             <div class="container-fluid">
-                <a class="navbar-brand fw-bold fst-italic fs-3 text-dark-blue" href="#" @click="router.back()">
-                    ⚡ FIT-BOSS <span class="fs-6 fw-normal ms-2 opacity-75">| SYSTEM SYNCHRONIZATION</span>
-                </a>
 
+                <a class="navbar-brand" href="#" @click="router.back()">
+                    <img :src="brandLogo" alt="FIT-BOSS" class="nav-logo" />
+                </a>
 
                 <button @click="router.back()" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold">
                     EXIT
@@ -111,36 +110,82 @@
                     </div>
 
                     <div v-if="currentStep === 3" class="step-content animate-fade text-center">
-                        <h2 class="fw-bold mb-3 gradient-text-blue">SIGNAL CALIBRATION</h2>
-                        <p class="opacity-75 mb-5 fs-5 fw-medium">
-                            현재 수신 감도: <strong :class="isConnected ? 'text-success' : 'text-danger'">{{ emgValue
-                            }}</strong>
-                            (mV)
-                        </p>
+                        <h2 class="fw-bold mb-3 gradient-text-blue">SIGNAL & MOTION CALIBRATION</h2>
+                        <p class="opacity-75 mb-4 fs-5 fw-medium">AI가 신경 신호와 모션을 동기화하고 있습니다.</p>
 
-                        <div
-                            class="signal-monitor-light p-4 rounded-4 mb-5 mx-auto shadow-sm border-light-blue bg-white-50">
-                            <div class="d-flex justify-content-between align-items-end mb-3 px-2">
-                                <span class="text-uppercase ls-2 small opacity-75 fw-bold">Real-time Graph</span>
-                                <span :class="isConnected ? 'text-success' : 'text-danger'" class="fw-bold fs-4">
-                                    {{ isConnected ? 'CONNECTED' : 'DISCONNECTED' }}
-                                    <i :class="isConnected ? 'bi-wifi' : 'bi-wifi-off'" class="bi ms-1"></i>
-                                </span>
+                        <div class="row justify-content-center mb-4">
+
+                            <div class="col-lg-6 mb-3 mb-lg-0">
+                                <div
+                                    class="signal-monitor-light h-100 p-3 rounded-4 shadow-sm border-light-blue bg-white-50 d-flex flex-column">
+                                    <div class="d-flex justify-content-between align-items-center mb-3 px-2">
+                                        <span class="text-uppercase ls-2 small opacity-75 fw-bold">Motion View</span>
+                                        <span class="badge bg-dark text-white"><i
+                                                class="bi bi-camera-video-fill me-1"></i> CAM ON</span>
+                                    </div>
+
+                                    <div
+                                        class="camera-placeholder flex-grow-1 rounded-3 mb-3 d-flex align-items-center justify-content-center position-relative overflow-hidden">
+                                        <video id="depth-camera" autoplay playsinline muted
+                                            class="w-100 h-100 object-fit-cover position-absolute top-0 start-0"></video>
+
+                                        <div class="z-1 text-white-50 text-center">
+                                            <!-- <div style="font-size: 3rem;">📷</div>
+                                            <small>Depth Camera Feed</small> -->
+                                        </div>
+
+                                        <div v-if="!cameraStream" class="z-1 text-white-50 text-center">
+                                            <div style="font-size: 3rem;">📷</div>
+                                            <small>Depth Camera Feed</small>
+                                        </div>
+
+                                    </div>
+
+                                    <div class="camera-guide-text p-2 rounded-3 bg-white border border-light-blue">
+                                        <p class="mb-1 fw-bold text-dark-blue small">상체가 전부 화면에 나오게 위치해주시고</p>
+                                        <p class="mb-0 fw-bold text-pink small">상체가 화면 중앙에 나오게 위치해주세요</p>
+                                    </div>
+                                </div>
                             </div>
 
-                            <div class="emg-wave-display-light rounded-3 overflow-hidden">
+                            <div class="col-lg-6">
                                 <div
-                                    class="wave-container d-flex align-items-center justify-content-center h-100 w-100 gap-1">
-                                    <div v-for="(val, index) in emgHistory" :key="index" class="wave-bar-realtime"
-                                        :style="{ height: Math.min(val / 40, 100) + '%' }">
+                                    class="signal-monitor-light h-100 p-4 rounded-4 shadow-sm border-light-blue bg-white-50 d-flex flex-column justify-content-center">
+
+                                    <div class="mb-3 text-center">
+                                        <span class="opacity-75 fw-medium d-block mb-1">현재 수신 감도</span>
+                                        <strong class="fs-2" :class="isConnected ? 'text-success' : 'text-danger'">
+                                            {{ emgValue }} <span class="fs-6 text-muted">mV</span>
+                                        </strong>
                                     </div>
+
+                                    <div class="d-flex justify-content-between align-items-end mb-3 px-2">
+                                        <span class="text-uppercase ls-2 small opacity-75 fw-bold">EMG Graph</span>
+                                        <span :class="isConnected ? 'text-success' : 'text-danger'"
+                                            class="fw-bold fs-5">
+                                            {{ isConnected ? 'CONNECTED' : 'DISCONNECTED' }}
+                                            <i :class="isConnected ? 'bi-wifi' : 'bi-wifi-off'" class="bi ms-1"></i>
+                                        </span>
+                                    </div>
+
+                                    <div class="emg-wave-display-light rounded-3 overflow-hidden mb-3"
+                                        style="height: 150px;">
+                                        <div
+                                            class="wave-container d-flex align-items-center justify-content-center h-100 w-100 gap-1">
+                                            <div v-for="(val, index) in emgHistory" :key="index"
+                                                class="wave-bar-realtime"
+                                                :style="{ height: Math.min(val / 40, 100) + '%' }">
+                                            </div>
+                                        </div>
+                                    </div>
+
                                 </div>
                             </div>
                         </div>
 
                         <button @click="nextStep"
                             class="btn btn-lg btn-gradient-green rounded-pill px-5 fw-bold shadow-sm transition-all">
-                            신호 양호 - 학습 시작
+                            신호 및 모션 확인 완료
                         </button>
                     </div>
 
@@ -221,7 +266,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
@@ -234,7 +279,66 @@ const isConnected = ref(false);
 const emgValue = ref(0);
 const emgHistory = ref(new Array(30).fill(5)); // 초기 그래프 바닥값
 const isFlexing = ref(false);
+import brandLogo from '/src/assets/fit-boss-logo.png';
 
+
+// 1. 카메라 스트림 제어 변수
+const cameraStream = ref(null);
+
+// 2. 카메라 켜기 함수 (STEP 3 진입 시 호출)
+const startCamera = async () => {
+    try {
+        // 브라우저에게 카메라 권한 요청
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                width: { ideal: 640 },
+                height: { ideal: 480 },
+                facingMode: "user" // 전면 카메라
+            }
+        });
+
+        cameraStream.value = stream;
+
+        // DOM이 렌더링된 후 video 태그에 연결
+        setTimeout(() => {
+            const videoElement = document.getElementById('depth-camera');
+            if (videoElement) {
+                videoElement.srcObject = stream;
+            }
+        }, 100); // 약간의 딜레이(DOM 생성 대기)
+
+    } catch (err) {
+        console.error("카메라 접근 실패:", err);
+        alert("카메라를 찾을 수 없거나 권한이 거부되었습니다.");
+    }
+};
+
+// 3. 카메라 끄기 함수 (STEP 3 벗어날 때 호출)
+const stopCamera = () => {
+    if (cameraStream.value) {
+        const tracks = cameraStream.value.getTracks();
+        tracks.forEach(track => track.stop()); // 모든 트랙 중지
+        cameraStream.value = null;
+    }
+};
+
+// 4. STEP 변경 감지 (3번일 때 켜고, 아니면 끄기)
+
+watch(currentStep, (newStep) => {
+    if (newStep === 3) {
+        // Step 3에 들어오면 카메라 시작
+        startCamera();
+    } else {
+        // 다른 Step으로 가면 카메라 종료 (리소스 절약)
+        stopCamera();
+    }
+});
+
+// 컴포넌트가 아예 꺼질 때도 카메라 종료
+onUnmounted(() => {
+    stopCamera();
+    if (socket.value) socket.value.close();
+});
 // 임계값 설정 (환경에 따라 2000~3000 사이 조절 권장)
 const thresholdUp = 2000;
 const thresholdDown = 1000;
@@ -444,6 +548,15 @@ const getParticleStyle = (n) => {
 .leading-relaxed {
     line-height: 1.8;
 }
+/* [추가] 네비게이션 로고 이미지 스타일 */
+.nav-logo {
+    height: 40px; /* 네비게이션 높이에 맞춰 적절히 조절 */
+    width: auto;
+    object-fit: contain;
+}
+
+/* (참고) 만약 스크롤 고정을 풀었을 때 상단 여백이 너무 넓어 보인다면 
+   기존 .main-container의 padding-top: 80px; 을 줄이시면 됩니다. */
 
 .gradient-text-blue {
     background: linear-gradient(45deg, #2575fc, #6a11cb);
@@ -619,6 +732,34 @@ const getParticleStyle = (n) => {
         height: 75%;
         opacity: 1;
     }
+}
+
+/* 카메라 영역 스타일 추가 */
+.camera-placeholder {
+    background-color: #1a1a2e;
+    /* 카메라 꺼졌을 때 어두운 배경 */
+    min-height: 520px;
+    /* 최소 높이 확보 */
+    border: 2px dashed rgba(37, 117, 252, 0.3);
+}
+
+.camera-guide-text {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+/* 화면 중앙 십자선 가이드 (선택사항) */
+.guide-line-center {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 20px;
+    height: 20px;
+    border-top: 2px solid rgba(255, 255, 255, 0.5);
+    border-bottom: 2px solid rgba(255, 255, 255, 0.5);
+    border-left: 2px solid rgba(255, 255, 255, 0.5);
+    border-right: 2px solid rgba(255, 255, 255, 0.5);
+    transform: translate(-50%, -50%);
+    z-index: 2;
 }
 
 .counter-container-light {
