@@ -31,9 +31,8 @@ class Settings(BaseSettings):
     GMS_KEY: Optional[str] = None
 
     class Config:
-        # [수정됨] 복잡한 경로 계산 대신 실행 위치(CWD) 기준 설정
-        # 장점: 파일 위치가 바뀌어도 실행 위치만 루트라면 코드 수정 불필요
-        env_file = os.path.join(os.getcwd(), ".env")
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env_file = os.path.join(base_dir, ".env")
         env_file_encoding = "utf-8"
         extra = "ignore"
 
