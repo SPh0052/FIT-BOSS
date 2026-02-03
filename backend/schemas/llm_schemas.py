@@ -85,9 +85,10 @@ class MuscleActivityRequest(BaseModel):
     """
     AI 모델(RunPod)에서 세션 종료 시 전송하는 근활성도 데이터
     """
-    user_id: int = Field(..., description="사용자 ID")
+    user_id: Optional[int] = Field(default=None, description="사용자 ID (JWT 인증 시 생략 가능)")
     sports_id: int = Field(..., description="운동 종목 ID (1=SideLunge, 2=DumbbellCurl, 3=Squat)")
     muscle_activity: int = Field(..., ge=0, le=100, description="근활성도 (0-100)")
+    accuracy_score: Optional[int] = Field(default=None, ge=0, le=100, description="자세 정확도 (0-100)")
     set_count: Optional[int] = Field(default=1, description="세트 번호")
     count: Optional[int] = Field(default=1, description="반복 횟수")
 

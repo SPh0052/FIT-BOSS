@@ -48,15 +48,18 @@ from routers import sensor_router
 # 6. LLM 추천 API (Gemini 기반)
 from routers import llm_router
 
+# 7. 실시간 운동 데이터 스트리밍 (Redis Pub/Sub)
+from routers import realtime_router
+
 # ==========================================
-# Routers (LLM 추론 기능 - 필요 시 활성화)
+# Routers (LLM 추론 기능)
 # ==========================================
-# from LLM추론기능구현.routers import (
-#     exercise_router,      # 운동 인식
-#     analysis_router,      # 분석
-#     recommendation_router,# 추천
-#     test_router           # 테스트용
-# )
+from LLM_Reasoning_Ability.routers import (
+    exercise_router,      # 운동 인식
+    analysis_router,      # 분석
+    recommendation_router,# 추천
+    test_router           # 테스트용
+)
 
 # .env 파일 로드
 load_dotenv()
@@ -145,18 +148,15 @@ app.include_router(game_router.router)                                     # /ap
 app.include_router(rank_router.router, tags=["Ranking"])                   # /api/v1/game/ranking/*
 app.include_router(sensor_router.router)                                   # /ws/sensor
 app.include_router(llm_router.router)                                      # /api/v1/llm/*
+app.include_router(realtime_router.router)                                 # /ws/exercise/* & /api/v1/realtime/*
 
-# [LLM 추론 기능 라우터 - 필요 시 활성화]
-# app.include_router(exercise_router.router, prefix="/api/v1/inference", tags=["LLM Inference"])
-# app.include_router(analysis_router.router, prefix="/api/v1/inference", tags=["LLM Inference"])
-# app.include_router(recommendation_router.router, prefix="/api/v1/inference", tags=["LLM Inference"])
-# app.include_router(test_router.router, prefix="/api/v1/test", tags=["Test"])
-
-# 3. [NEW] LLM 추론 기능 라우터 등록 -> /api/v1/llm/...
-# app.include_router(exercise_router, prefix="/api/v1/llm")
-# app.include_router(analysis_router, prefix="/api/v1/llm")
-# app.include_router(recommendation_router, prefix="/api/v1/llm")
-# app.include_router(test_router, prefix="/api/v1/llm")  # 테스트 페이지
+# ==========================================
+# [NEW] LLM 추론 기능 라우터 등록 -> /api/v1/llm/...
+# ==========================================
+app.include_router(exercise_router, prefix="/api/v1/llm")
+app.include_router(analysis_router, prefix="/api/v1/llm")
+app.include_router(recommendation_router, prefix="/api/v1/llm")
+app.include_router(test_router, prefix="/api/v1/llm")  # 테스트 페이지
 
 
 # ==========================================

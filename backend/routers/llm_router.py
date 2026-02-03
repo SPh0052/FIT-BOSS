@@ -1,7 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
+from typing import Optional
 
 from db.database import get_db
+from db.models import User
+from dependencies import get_current_user
 from schemas.llm_schemas import (
     RecommendationReq,
     RoutineRecommendationRes,
@@ -11,6 +15,9 @@ from schemas.llm_schemas import (
 )
 from services.recommendation_service import RecommendationService
 from services.sensor_service import create_muscle_activity_log
+
+# Optional JWT 인증 (토큰이 있으면 검증, 없으면 None)
+oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="api/v1/auth/google", auto_error=False)
 
 router = APIRouter(
     prefix="/api/v1/llm",
@@ -116,7 +123,7 @@ async def get_workout_stats(
     "/exercise/muscle-activity",
     response_model=MuscleActivityResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="근활성도 데이터 저장",
+    summary="근활성도 데이터 저장 (Body에서 user_id)",
     tags=["AI Model Integration"]
 )
 def save_muscle_activity(
@@ -132,6 +139,7 @@ def save_muscle_activity(
     - **user_id**: 사용자 ID (필수)
     - **sports_id**: 운동 종목 ID (필수) - 1=SideLunge, 2=DumbbellCurl, 3=Squat
     - **muscle_activity**: 근활성도 (0-100, 필수)
+    - **accuracy_score**: 자세 정확도 (0-100, 선택)
     - **set_count**: 세트 번호 (선택, 기본값 1)
     - **count**: 반복 횟수 (선택, 기본값 1)
 
@@ -141,3 +149,37 @@ def save_muscle_activity(
     - **health_log_id**: 생성된 HealthLog ID
     """
     return create_muscle_activity_log(db, request)
+
+
+@router.post(
+    "/exercise/muscle-activity/auth",
+    response_model=MuscleActivityResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="근활성도 데이터 저장 (JWT 인증)",
+    tags=["AI Model Integration"]
+)
+def save_muscle_activity_with_auth(
+    request: MuscleActivityRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    JWT 토큰 인증 기반 근활성도 데이터 저장 (보안 강화 버전)
+
+    **Authorization**: Bearer Token 필수
+
+    **Request Body**:
+    - **sports_id**: 운동 종목 ID (필수) - 1=SideLunge, 2=DumbbellCurl, 3=Squat
+    - **muscle_activity**: 근활성도 (0-100, 필수)
+    - **accuracy_score**: 자세 정확도 (0-100, 선택)
+    - **set_count**: 세트 번호 (선택, 기본값 1)
+    - **count**: 반복 횟수 (선택, 기본값 1)
+
+    **Note**: user_id는 JWT 토큰에서 자동 추출됩니다.
+
+    **Returns**:
+    - **success**: 저장 성공 여부
+    - **message**: 결과 메시지
+    - **health_log_id**: 생성된 HealthLog ID
+    """
+    return create_muscle_activity_log(db, request, user_id=current_user.user_id)
