@@ -123,10 +123,11 @@ async def start_exercise_session(req: SessionStartReq):
     """
     운동 세션 시작
 
-    - 게임 시작 시 호출
-    - session_id 발급
+    - 게임 시작 시 호출 (Unity가 game/start 후 log_id를 받아서 호출)
+    - session_id = log_id (문자열 변환)
     """
-    session_id = f"sess_{req.user_id}_{uuid.uuid4().hex[:8]}"
+    # [수정] UUID 대신 GameLog ID를 세션 ID로 사용
+    session_id = str(req.log_id)
 
     success = await realtime_service.start_session(
         user_id=req.user_id,
@@ -176,6 +177,18 @@ async def end_exercise_session(req: SessionEndReq, db: Session = Depends(get_db)
             accuracy_score=int(summary.avg_accuracy)
         )
         db.add(health_log)
+        db.flush() # ID 생성을 위해 flush
+        
+        # [추가] GameLog와 연결 (AI가 데이터를 저장하면 GameLog가 이를 참조)
+        try:
+            log_id = int(req.session_id)
+            game_log = db.query(GameLog).filter(GameLog.log_id == log_id).first()
+            if game_log:
+                game_log.health_log_id = health_log.health_log_id
+                print(f"[Session End] GameLog({log_id}) linked to HealthLog({health_log.health_log_id})")
+        except ValueError:
+            pass # session_id가 int가 아니면 무시 (테스트 등)
+
         db.commit()
         db.refresh(health_log)
 

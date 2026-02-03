@@ -64,7 +64,7 @@ class GameEndReq(BaseModel):
     
     # 중첩 객체 매칭
     game_stats: GameStatsDTO
-    exercise_stats: ExerciseStatsDTO
+    # [삭제] exercise_stats 필드 제거 (AI가 처리)
 
 # [Response] 게임 종료 응답
 class GameEndRes(BaseModel):
