@@ -175,7 +175,7 @@ def send_mattermost_alert(error_msg: str):
         return
 
     payload = {
-        "text": f":boom: **[Server Error]** FastAPI에서 예외가 발생했습니다.\n```python\n{error_msg}\n```",
+        "text": f"# :alert_siren: **[Server Error]** :alert_siren: \n```log\n{error_msg}\n```",
         "username": "Backend Error Bot",
         "icon_url": "https://mattermost.com/wp-content/uploads/2022/02/icon_WS.png",
     }
