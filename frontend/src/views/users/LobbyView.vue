@@ -204,13 +204,16 @@ const handleLogout = () => {
   router.replace('/');
 };
 
-// 게임 시작 (API 호출 -> 성공 시 딥링크 실행)
+// =================================================================
+// 🚀 [핵심 수정] 게임 시작 함수 (PC 딥링크 실행 방식)
+// =================================================================
 const startGame = async () => {
   console.log('%c[GameStart] 함수 시작', 'color: lime; font-weight: bold;');
 
   if (isLoading.value) return;
   isLoading.value = true;
 
+  // 1. 토큰 확인
   const token = localStorage.getItem('accessToken');
   if (!token) {
     Swal.fire({ icon: 'warning', title: '로그인 필요', text: '로그인 후 이용해주세요!' });
@@ -218,65 +221,67 @@ const startGame = async () => {
     return;
   }
 
-  // ⚠️ 만약 onMounted에서 프로필 로딩이 실패해서 myUserId가 없을 경우를 대비
+  // 2. 유저 ID 확인
   if (!myUserId.value) {
     console.warn('[GameStart] 유저 ID가 아직 로드되지 않았습니다.');
-    // 필요하다면 여기서 다시 프로필 조회 로직을 수행하거나 에러 처리
+    Swal.fire({ icon: 'error', title: '오류', text: '유저 정보를 불러오는 중입니다. 잠시 후 다시 시도해주세요.' });
+    isLoading.value = false;
+    return;
   }
 
   try {
-    console.log('[GameStart] API 요청 시도: POST /api/v1/game/start');
+    // -------------------------------------------------------------
+    // [변경 사항]
+    // 기존의 axios.post('/game/start') 호출은 제거했습니다.
+    // 이유: 유니티(exe)가 켜지면서 스스로 '/start' API를 호출하여 세션을 생성하기 때문입니다.
+    // 여기서 또 호출하면 세션이 2개(Ghost Session) 생기는 문제가 발생합니다.
+    // -------------------------------------------------------------
+
+    // 3. 딥링크 생성 (PC 앱이 인식할 수 있는 프로토콜)
+    // 형식: fitboss://start?token=토큰값&userId=유저ID
+    const deepLink = `fitboss://start?token=${token}&userId=${myUserId.value}`;
     
-    // ✅ [수정됨] user_id를 동적으로 추가
-    const requestBody = { 
-      boss_id: 1,       // 선택된 보스 ID
-      sports_id: 1,     // 선택된 운동 ID
-      user_id: myUserId.value  // ✨ 현재 접속중인 사용자의 PK 값
-    };
+    console.log(`[DeepLink] 실행 시도: ${deepLink}`);
 
-    console.log('[GameStart] 요청 바디:', requestBody);
+    // 4. PC 프로그램 실행 시도
+    // 브라우저가 'fitboss' 프로토콜을 사용하는 앱을 찾아서 실행합니다.
+    window.location.href = deepLink;
 
-    await axios.post(`${API_BASE_URL}/game/start`, 
-      requestBody, 
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-
-    console.log('[GameStart] API 요청 성공 (200 OK). 게임 클라이언트 실행 시도...');
-
-    // 2️⃣ [STEP 2] 게임 클라이언트(Deep Link) 실행
-    const scheme = `fitboss://start?token=${token}`;
-    window.location.href = scheme;
-
-    // 3️⃣ [STEP 3] 설치 확인/실행 감지 타이머
+    // 5. [중요] 앱 미설치 감지 및 다운로드 유도
+    // 딥링크 실행 후 2.5초가 지났는데도 사용자가 여전히 이 페이지에 머물고 있다면(화면이 안 가려졌다면),
+    // 게임이 설치되지 않은 것으로 간주하고 다운로드 팝업을 띄웁니다.
     setTimeout(() => {
-      if (!document.hidden) {
-        const move = confirm("게임이 반응하지 않나요?\n설치 페이지로 이동하시겠습니까?");
-        if (move) router.push('/download');
-      }
-      isLoading.value = false;
-    }, 5000);
+        // document.hidden이 false면 브라우저가 여전히 활성 상태임 (즉, 게임창이 안 떴음)
+        if (!document.hidden) {
+            Swal.fire({
+                title: '게임이 실행되지 않나요?',
+                text: 'FitBoss 런처 설치가 필요합니다.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: '설치파일 다운로드',
+                cancelButtonText: '이미 설치했습니다'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    // 6. 인스톨러(.exe) 다운로드 경로로 이동
+                    // public/download 폴더에 넣어둔 파일을 다운로드합니다.
+                    window.location.href = 'https://i14e102.p.ssafy.io/download/FitBoss.exe'; 
+                }
+            });
+        }
+        isLoading.value = false;
+    }, 2500); // 2.5초 대기
 
   } catch (error) {
-    console.error('[GameStart] API 호출 또는 실행 중 오류:', error);
-    
-    let errorMsg = '서버와 통신 중 문제가 발생했습니다.';
-    if (error.response) {
-        if (error.response.status === 422) {
-            console.error('데이터 형식 오류:', error.response.data);
-            errorMsg = '필수 데이터(ID 등)가 누락되거나 형식이 잘못되었습니다.';
-        } else if (error.response.data && error.response.data.detail) {
-            errorMsg = error.response.data.detail;
-        }
-    }
-
+    console.error('[GameStart] 실행 중 오류:', error);
     Swal.fire({
       icon: 'error',
-      title: '게임 시작 실패',
-      text: errorMsg
+      title: '실행 실패',
+      text: '알 수 없는 오류가 발생했습니다.'
     });
     isLoading.value = false;
   }
 };
+
 // 더미: 개인 피트니스 모드
 const startPersonalFitness = () => {
   alert("개인 피트니스 모드는 현재 더미 버튼입니다. (추후 연결 예정)");
@@ -313,7 +318,6 @@ onMounted(async () => {
   }
 });
 </script>
-
 <style scoped>
 @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Pretendard:wght@300;400;600;700;800&display=swap');
 
