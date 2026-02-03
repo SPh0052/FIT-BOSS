@@ -55,19 +55,13 @@ class GameService:
              # 현재는 엄격하게 처리함
             raise HTTPException(status_code=400, detail="Game already ended")
 
-        # 3. 운동 기록(HealthLog) 생성
-        # 유니티가 보낸 sports_id와 exercise_stats.count를 사용
-        new_health_log = game_repo.create_health_log(
-            db,
-            user_id=req.user_id,
-            sports_id=req.sports_id,
-            count=req.exercise_stats.count,
-        )
-        db.flush() # ID 발급
-
-        # 4. 게임 로그 업데이트
-        # 유니티에서 넘어온 game_stats 데이터 매핑
-        game_log.health_log_id = new_health_log.health_log_id
+        # 3. [변경] 운동 기록(HealthLog) 생성 로직 제거 (AI가 전담)
+        # 이제 Unity 요청에서는 운동 횟수(count) 등을 처리하지 않습니다.
+        
+        # 4. game_logs 데이터 업데이트
+        # 주의: health_log_id 연결은 AI가 종료 API를 호출할 때 수행됩니다.
+        # 여기서는 게임 결과(점수, 클리어 여부)만 업데이트합니다.
+        
         game_log.is_clear = req.is_clear
         game_log.play_time = req.play_time
         
@@ -76,7 +70,7 @@ class GameService:
         game_log.avg_accuracy = req.game_stats.avg_accuracy
         game_log.avg_emg_value = req.game_stats.avg_emg_value
         
-        game_log.burned_calories = req.exercise_stats.burned_calories
+        # [삭제] req.exercise_stats.burned_calories 참조 제거
 
         # 5. 최종 저장
         db.commit()
@@ -86,7 +80,7 @@ class GameService:
             "log_id": game_log.log_id,
             "is_clear": game_log.is_clear,
             "final_score": game_log.score,
-            "message": "Game ended successfully"
+            "message": "Game ended successfully (Result Updated)",
         }
 
 game_service = GameService()
