@@ -9,7 +9,11 @@ router = APIRouter(prefix="/ws", tags=["Sensor"])
 
 @router.websocket("/sensor")
 async def websocket_sensor_endpoint(websocket: WebSocket):
-    # 1. 연결 수락
+    """
+    [웹소켓] 센서 데이터 중계소
+    ESP32(송신) -> Server -> Vue.js(수신) & AI 모델
+    """
+    # 1. 연결 수락 (ESP32 및 프론트엔드 모두 접속)
     await manager.connect(websocket)
     print(f"[WS DEBUG] Client Connected: {websocket.client}") # 접속자 IP 확인
     
@@ -36,6 +40,29 @@ async def websocket_sensor_endpoint(websocket: WebSocket):
             # 4. 에코 (테스트용)
             # await websocket.send_json({"echo": data})
             
+            # -----------------------------------------------------------
+            # [중요] 여기서부터 데이터 흐름이 갈라집니다.
+            # -----------------------------------------------------------
+
+            # 3-A. [데이터 전파] 프론트엔드 시각화용 (가장 중요)
+            # 수신한 데이터를 그대로 연결된 모든 클라이언트(웹)에 뿌립니다.
+            # (프론트엔드는 이 데이터를 받아서 그래프를 그립니다)
+            await manager.broadcast(raw_data)
+
+            # 3-B. [AI 학습/처리] 데이터 가공 및 저장 (비동기 권장)
+            # JSON 파싱 후 서비스 로직 태우기
+            try:
+                data_json = json.loads(raw_data)
+                
+                # ★ 나중에 AI 모델 연동할 때 이 함수 안에서 처리하면 됩니다.
+                # await sensor_service.save_and_train_model(data_json)
+                
+            except json.JSONDecodeError:
+                print(f"[WS Error] JSON 파싱 실패: {raw_data}")
+
+            # (주의: await websocket.send_json(...) 은 삭제하거나 주석 처리)
+            # 이유: ESP32는 자신이 보낸 데이터를 다시 받을 필요가 없기 때문입니다.
+
     except WebSocketDisconnect:
         print("[WS DEBUG] Client Disconnected")
         manager.disconnect(websocket)
