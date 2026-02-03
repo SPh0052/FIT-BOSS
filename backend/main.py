@@ -51,6 +51,9 @@ from routers import llm_router
 # 7. 실시간 운동 데이터 스트리밍 (Redis Pub/Sub)
 from routers import realtime_router
 
+# 8. 개인화 어댑터 관리
+from routers import adapter_router
+
 # ==========================================
 # Routers (LLM 추론 기능)
 # ==========================================
@@ -149,6 +152,7 @@ app.include_router(rank_router.router, tags=["Ranking"])                   # /ap
 app.include_router(sensor_router.router)                                   # /ws/sensor
 app.include_router(llm_router.router)                                      # /api/v1/llm/*
 app.include_router(realtime_router.router)                                 # /ws/exercise/* & /api/v1/realtime/*
+app.include_router(adapter_router.router)                                  # /api/v1/adapter/*
 
 # ==========================================
 # [NEW] LLM 추론 기능 라우터 등록 -> /api/v1/llm/...

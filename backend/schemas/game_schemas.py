@@ -72,7 +72,7 @@ class GameEndReq(BaseModel):
     play_time: int          # 실제 플레이 시간(초)
     
     game_stats: GameStatsDTO
-    exercise_stats: ExerciseStatsDTO
+    # [삭제] exercise_stats 필드 제거 (AI가 처리)
 
 # [Response] 게임 종료 응답
 class GameEndRes(BaseModel):
