@@ -47,6 +47,11 @@ const router = createRouter({
             path: '/muscle-sync',
             name: 'MuscleSync',
             component: MuscleSyncView
+        },
+        {
+            path: '/general-mode',
+            name: 'general-mode',
+            component: () => import('../views/modes/GeneralModeView.vue')
         }
     ]
 })
