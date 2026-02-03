@@ -120,7 +120,7 @@ async def health_check():
 
     return {
         "status": "ok",
-        "module": "LLM추론기능구현",
+        "module": "LLM_Reasoning_Ability",
         "gemini_endpoint": GeminiConfig.get_endpoint(),
         "api_key_configured": bool(GeminiConfig.API_KEY),
         "timestamp": datetime.now().isoformat()
