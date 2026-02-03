@@ -174,7 +174,8 @@ class HealthLog(Base):
     exercise_goal = Column(String(255), nullable=True)
     exercise_goal_time = Column(Time, nullable=True)
     muscle_activity = Column(Integer, nullable=True)  # EMG 평균값 (0-100)
-    
+    accuracy_score = Column(Integer, nullable=True)  # 자세 정확도 (0-100)
+
     # 관계 설정
     user = relationship("User", back_populates="health_logs")
     sport = relationship("Sport", back_populates="health_logs")

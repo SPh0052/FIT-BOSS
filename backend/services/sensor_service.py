@@ -47,23 +47,35 @@ async def process_sensor_data(data: dict) -> SensorDataRes:
         )
 
 
-def create_muscle_activity_log(db: Session, data: MuscleActivityRequest) -> MuscleActivityResponse:
+def create_muscle_activity_log(
+    db: Session,
+    data: MuscleActivityRequest,
+    user_id: int = None
+) -> MuscleActivityResponse:
     """
     AI 모델(RunPod)에서 세션 종료 후 전송한 근활성도 데이터를 HealthLog에 저장합니다.
 
     Args:
         db: SQLAlchemy 세션
-        data: MuscleActivityRequest (user_id, sports_id, muscle_activity, set_count, count)
+        data: MuscleActivityRequest (sports_id, muscle_activity, accuracy_score, set_count, count)
+        user_id: JWT에서 추출한 사용자 ID (우선 사용)
 
     Returns:
         MuscleActivityResponse: 저장 결과 (success, message, health_log_id)
     """
     try:
+        # user_id 결정: JWT에서 추출한 값 우선, 없으면 body에서
+        final_user_id = user_id if user_id else data.user_id
+
+        if not final_user_id:
+            raise HTTPException(status_code=400, detail="user_id가 필요합니다.")
+
         # HealthLog 생성
         new_log = HealthLog(
-            user_id=data.user_id,
+            user_id=final_user_id,
             sports_id=data.sports_id,
             muscle_activity=data.muscle_activity,
+            accuracy_score=data.accuracy_score,  # 자세 정확도 추가
             set_count=data.set_count if data.set_count else 1,
             count=data.count if data.count else 1,
             plan_achieved=0.0  # 기본값
@@ -79,6 +91,8 @@ def create_muscle_activity_log(db: Session, data: MuscleActivityRequest) -> Musc
             health_log_id=new_log.health_log_id
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         db.rollback()
         logger.error(f"Muscle activity save failed: {e}")
