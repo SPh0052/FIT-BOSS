@@ -23,17 +23,17 @@ async def process_sensor_data(data: dict) -> SensorDataRes:
         # 2. [비즈니스 로직] 데이터 가공
         raw_emg = sensor_data.emg
         
-        # 배열인 경우 평균값 계산 (단순 활성화 체크용)
-        # AI 저장을 위해서는 raw_emg 자체를 넘겨야 함
-        avg_emg_val = raw_emg
-        if isinstance(raw_emg, list):
-            if len(raw_emg) > 0:
-                avg_emg_val = sum(raw_emg) / len(raw_emg)
-            else:
-                avg_emg_val = 0
+        # # 배열인 경우 평균값 계산 (단순 활성화 체크용)
+        # # AI 저장을 위해서는 raw_emg 자체를 넘겨야 함
+        # avg_emg_val = raw_emg
+        # if isinstance(raw_emg, list):
+        #     if len(raw_emg) > 0:
+        #         avg_emg_val = sum(raw_emg) / len(raw_emg)
+        #     else:
+        #         avg_emg_val = 0
         
         # 3. [활성화 판단]
-        is_muscle_active = avg_emg_val > EMG_THRESHOLD
+        is_muscle_active = raw_emg > EMG_THRESHOLD
         
         status_msg = "Muscle Activated!" if is_muscle_active else "Idle"
 
