@@ -90,7 +90,9 @@ class FrontendDataReq(BaseModel):
     accuracy: int = 100
     rep_count: int = 0
     set_count: int = 1
+    phase: str = "UNKNOWN"
     timestamp: str = ""
+    frame: Optional[str] = None  # Base64 인코딩된 이미지 프레임
 
 
 class SetCompleteReq(BaseModel):
@@ -105,17 +107,55 @@ class SetCompleteReq(BaseModel):
 @router.websocket("/ws/exercise/{user_id}")
 async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
     """
-    [WebSocket] 실시간 운동 데이터 스트리밍 (Unity용)
+    [WebSocket] 실시간 운동 데이터 스트리밍
+
+    - 프론트엔드: AI 데이터 실시간 수신 (manager.broadcast_to_user)
+    - Unity: Redis Pub/Sub 구독 (SET_COMPLETE 등)
+
+    두 가지 모드를 동시 지원하기 위해:
+    1. connection_manager에 사용자 연결 등록
+    2. Redis Pub/Sub도 구독하여 Unity 메시지 전달
     """
-    await websocket.accept()
+    # 사용자 연결 등록 (프론트엔드 실시간 데이터용)
+    await manager.connect_user(websocket, user_id)
     print(f"[WebSocket] Connected: user_id={user_id}")
 
     try:
-        # Redis Pub/Sub 구독
+        # Redis Pub/Sub 구독 (Unity 메시지 및 세트 완료 알림용)
         print(f"[WebSocket] Subscribing to Redis for user {user_id}...")
-        async for data in realtime_service.subscribe_exercise_data(user_id):
-            print(f"[WebSocket] Sending data to client: {data}")
-            await websocket.send_json(data)
+
+        # 비동기 Redis 구독과 WebSocket keep-alive를 동시 처리
+        async def redis_listener():
+            try:
+                async for data in realtime_service.subscribe_exercise_data(user_id):
+                    print(f"[WebSocket] Redis data to client: {data}")
+                    await websocket.send_json(data)
+            except Exception as e:
+                print(f"[WebSocket] Redis listener error: {e}")
+
+        # Redis 리스너를 백그라운드 태스크로 실행
+        redis_task = asyncio.create_task(redis_listener())
+
+        # WebSocket 연결 유지 (클라이언트 메시지 대기)
+        while True:
+            try:
+                # 클라이언트로부터 메시지 대기 (ping/pong 또는 기타)
+                data = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
+                print(f"[WebSocket] Received from client: {data}")
+            except asyncio.TimeoutError:
+                # 타임아웃 시 ping 전송하여 연결 유지 확인
+                try:
+                    await websocket.send_json({"type": "ping"})
+                except Exception:
+                    break
+            except WebSocketDisconnect:
+                break
+            except Exception as e:
+                print(f"[WebSocket] Receive error: {e}")
+                break
+
+        # Redis 태스크 정리
+        redis_task.cancel()
 
     except WebSocketDisconnect:
         print(f"[WebSocket] Disconnected: user_id={user_id}")
@@ -124,6 +164,7 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
         import traceback
         traceback.print_exc()
     finally:
+        manager.disconnect_user(websocket, user_id)
         print(f"[WebSocket] Connection closed for user {user_id}")
 
 
@@ -269,13 +310,13 @@ async def receive_frontend_data(req: FrontendDataReq):
     """
     [프론트엔드용] 매 프레임 실시간 데이터 수신
 
-    - 매 프레임(또는 5프레임 단위)으로 AI에서 전송
-    - 프론트엔드 막대그래프 업데이트용
-    - Redis 발행 없음 (프론트엔드 직접 수신 또는 WebSocket 브로드캐스트)
+    - AI에서 약 15fps로 전송
+    - 프론트엔드 막대그래프 + 영상 프레임 업데이트용
+    - WebSocket으로 프론트엔드에 브로드캐스트 (DB 저장 없음)
     """
     avg_emg = (req.left_emg + req.right_emg) // 2
 
-    # 세션 데이터 누적 (평균 계산용)
+    # 세션 데이터 누적 (평균 계산용 - 세션 종료 시 DB 저장)
     await realtime_service.accumulate_frontend_data(
         user_id=req.user_id,
         session_id=req.session_id,
@@ -284,8 +325,8 @@ async def receive_frontend_data(req: FrontendDataReq):
         rep_count=req.rep_count
     )
 
-    # WebSocket으로 프론트엔드에 브로드캐스트 (선택사항)
-    await manager.broadcast_to_user(req.user_id, {
+    # WebSocket으로 프론트엔드에 브로드캐스트 (프레임 포함)
+    broadcast_data = {
         "type": "REALTIME_DATA",
         "left_emg": req.left_emg,
         "right_emg": req.right_emg,
@@ -293,8 +334,15 @@ async def receive_frontend_data(req: FrontendDataReq):
         "accuracy": req.accuracy,
         "rep_count": req.rep_count,
         "set_count": req.set_count,
+        "phase": req.phase,
         "timestamp": req.timestamp or datetime.now().isoformat()
-    })
+    }
+
+    # 프레임이 있으면 포함
+    if req.frame:
+        broadcast_data["frame"] = req.frame
+
+    await manager.broadcast_to_user(req.user_id, broadcast_data)
 
     return RealtimeDataRes(success=True, message="OK")
 
@@ -351,3 +399,106 @@ async def get_active_session(user_id: int):
     if session:
         return {"active": True, "session": session}
     return {"active": False, "session": None}
+
+
+# ========== AI 추론 프로세스 관리 ==========
+from services.ai_inference_service import ai_inference_service
+
+
+class AIStartReq(BaseModel):
+    """AI 추론 시작 요청"""
+    user_id: int
+    exercise_type: str  # squat, dumbbell_curl, side_lunge
+    session_id: Optional[str] = None
+    camera_index: int = 0
+
+
+class AIStopReq(BaseModel):
+    """AI 추론 종료 요청"""
+    user_id: int
+
+
+@router.post("/api/v1/realtime/ai/start")
+async def start_ai_inference(req: AIStartReq):
+    """
+    [AI 추론] 시작
+
+    - 운동 화면 진입 시 프론트엔드에서 호출
+    - 해당 사용자의 AI 추론 프로세스 시작
+    - 근활성도 + 자세 정확도 모델 자동 로드
+    """
+    # 세션 ID가 없으면 자동 생성
+    session_id = req.session_id or f"auto_{req.user_id}_{int(datetime.now().timestamp())}"
+
+    result = await ai_inference_service.start_inference(
+        user_id=req.user_id,
+        exercise_type=req.exercise_type,
+        session_id=session_id,
+        camera_index=req.camera_index
+    )
+
+    return result
+
+
+@router.post("/api/v1/realtime/ai/stop")
+async def stop_ai_inference(req: AIStopReq):
+    """
+    [AI 추론] 종료
+
+    - 운동 화면 퇴장 시 프론트엔드에서 호출
+    - 해당 사용자의 AI 추론 프로세스 종료
+    """
+    result = await ai_inference_service.stop_inference(req.user_id)
+    return result
+
+
+@router.get("/api/v1/realtime/ai/status/{user_id}")
+async def get_ai_status(user_id: int):
+    """
+    [AI 추론] 상태 조회
+
+    - 사용자의 AI 프로세스 실행 상태 확인
+    """
+    return ai_inference_service.get_status(user_id)
+
+
+@router.get("/api/v1/realtime/ai/all")
+async def get_all_ai_processes():
+    """
+    [AI 추론] 전체 활성 프로세스 조회 (관리용)
+    """
+    return ai_inference_service.get_all_active()
+
+
+@router.get("/api/v1/realtime/ai/logs/{user_id}")
+async def get_ai_logs(user_id: int, lines: int = 50):
+    """
+    [AI 추론] 로그 조회 (디버깅용)
+
+    - AI 프로세스의 최근 로그 확인
+    """
+    import os
+
+    # 영문 경로 사용 (한글 경로 문제 방지)
+    if os.name == 'nt':
+        log_dir = r"C:\temp\fitboss_ai_logs"
+    else:
+        log_dir = "/tmp/fitboss_ai_logs"
+
+    log_file = os.path.join(log_dir, f"ai_user_{user_id}.log")
+
+    if not os.path.exists(log_file):
+        return {"success": False, "message": f"로그 파일이 없습니다: {log_file}", "logs": ""}
+
+    try:
+        with open(log_file, "r", encoding="utf-8") as f:
+            all_lines = f.readlines()
+            recent_lines = all_lines[-lines:] if len(all_lines) > lines else all_lines
+            return {
+                "success": True,
+                "log_file": log_file,
+                "total_lines": len(all_lines),
+                "logs": "".join(recent_lines)
+            }
+    except Exception as e:
+        return {"success": False, "message": str(e), "logs": ""}

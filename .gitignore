@@ -281,11 +281,10 @@ MIADataset.tar
 MIADatasetOfficial/
 
 # 모델 체크포인트
-*.pth
 *.pt
 *.ckpt
 *.pkl
-*.pth.tar
+*.tar
 *.weights
 *.npz
 pretrained-checkpoints/

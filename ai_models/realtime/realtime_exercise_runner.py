@@ -19,6 +19,7 @@ import json
 import asyncio
 import argparse
 import threading
+import base64
 import numpy as np
 from typing import Optional, Dict, List, Tuple, Any
 from dataclasses import dataclass, field
@@ -27,6 +28,11 @@ from collections import deque
 
 import requests
 import redis
+
+# 프레임 전송 설정
+FRAME_SEND_FPS = 15  # 프론트엔드 전송 FPS (15fps)
+FRAME_SEND_INTERVAL = 1.0 / FRAME_SEND_FPS
+FRAME_QUALITY = 60  # JPEG 품질 (0-100, 낮을수록 작은 파일)
 
 # 경로 설정
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -224,11 +230,14 @@ class RealtimeExerciseRunner:
     # 통신 메서드
     # ========================================================
 
-    def send_to_frontend(self, left_emg: int, right_emg: int, accuracy: int, rep_count: int, set_count: int):
+    _send_success_count = 0
+    _send_fail_count = 0
+
+    def send_to_frontend(self, left_emg: int, right_emg: int, accuracy: int, rep_count: int, set_count: int, frame: np.ndarray = None, phase: str = "UNKNOWN"):
         """
         [프론트엔드] 매 프레임 실시간 데이터 전송
 
-        데이터: 좌/우 EMG, Accuracy → 막대그래프 표시용
+        데이터: 좌/우 EMG, Accuracy, Base64 이미지 → 웹 UI 표시용
         """
         try:
             data = {
@@ -240,18 +249,45 @@ class RealtimeExerciseRunner:
                 "accuracy": accuracy,
                 "rep_count": rep_count,
                 "set_count": set_count,
+                "phase": phase,
                 "timestamp": datetime.now().isoformat()
             }
 
+            # 프레임이 있으면 Base64로 인코딩하여 추가
+            if frame is not None:
+                # JPEG 인코딩 (품질 조절로 대역폭 최적화)
+                encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), FRAME_QUALITY]
+                _, buffer = cv2.imencode('.jpg', frame, encode_param)
+                base64_frame = base64.b64encode(buffer).decode('utf-8')
+                data["frame"] = base64_frame
+
             url = f"{BACKEND_URL}{API_FRONTEND_DATA}"
-            response = requests.post(url, json=data, timeout=0.5)
+            response = requests.post(url, json=data, timeout=2.0)
 
-            if response.status_code != 200:
-                print(f"[WARN] Frontend send failed: {response.status_code}")
+            if response.status_code == 200:
+                RealtimeExerciseRunner._send_success_count += 1
+                # 첫 성공 시 로그 출력
+                if RealtimeExerciseRunner._send_success_count == 1:
+                    print(f"[HTTP] First successful send to {url}")
+                # 100번마다 상태 로그
+                if RealtimeExerciseRunner._send_success_count % 100 == 0:
+                    print(f"[HTTP] Sent {RealtimeExerciseRunner._send_success_count} frames successfully")
+            else:
+                RealtimeExerciseRunner._send_fail_count += 1
+                print(f"[WARN] Frontend send failed: {response.status_code} - {response.text[:100]}")
 
-        except requests.exceptions.RequestException as e:
-            # 네트워크 오류는 무시 (실시간성 유지)
-            pass
+        except requests.exceptions.Timeout:
+            RealtimeExerciseRunner._send_fail_count += 1
+            if RealtimeExerciseRunner._send_fail_count <= 5:
+                print(f"[WARN] HTTP timeout to {BACKEND_URL}")
+        except requests.exceptions.ConnectionError as e:
+            RealtimeExerciseRunner._send_fail_count += 1
+            if RealtimeExerciseRunner._send_fail_count <= 5:
+                print(f"[ERROR] Connection error to {BACKEND_URL}: {e}")
+        except Exception as e:
+            RealtimeExerciseRunner._send_fail_count += 1
+            if RealtimeExerciseRunner._send_fail_count <= 5:
+                print(f"[ERROR] Send failed: {e}")
 
     def publish_to_unity(self, total_damage: int, set_count: int):
         """
@@ -417,6 +453,9 @@ class RealtimeExerciseRunner:
 
     def run(self):
         """메인 실행"""
+        import sys
+        sys.stdout.flush()  # 버퍼 즉시 출력
+
         print("\n" + "=" * 60)
         print(f"  Fit-Boss 실시간 운동 추론")
         print(f"  운동: {self.config['name']}")
@@ -424,16 +463,47 @@ class RealtimeExerciseRunner:
         print("=" * 60)
         print(f"  - 1세트 = {REPS_PER_SET}회")
         print(f"  - 기본 데미지 = {BASE_DAMAGE}")
-        print("  - 종료: 'q' 키")
+        print(f"  - Backend URL: {BACKEND_URL}")
         print("=" * 60 + "\n")
+        sys.stdout.flush()
 
-        # 카메라 초기화
+        # 카메라 초기화 (상세 로깅)
+        print(f"[Camera] Attempting to open camera index {self.camera_index}...")
+        sys.stdout.flush()
+
         cap = cv2.VideoCapture(self.camera_index)
+
+        # 카메라 열기 재시도 (최대 3번)
+        retry_count = 0
+        while not cap.isOpened() and retry_count < 3:
+            print(f"[Camera] Open failed, retry {retry_count + 1}/3...")
+            sys.stdout.flush()
+            time.sleep(1)
+            cap.release()
+            cap = cv2.VideoCapture(self.camera_index)
+            retry_count += 1
+
         if not cap.isOpened():
-            print("[ERROR] Camera not found")
+            print(f"[ERROR] Camera {self.camera_index} failed to open after 3 retries!")
+            print("[ERROR] Possible causes:")
+            print("  - Camera is in use by another application")
+            print("  - Camera index is incorrect")
+            print("  - Camera driver issue")
+            sys.stdout.flush()
             return
 
+        # 카메라 정보 출력
+        cam_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        cam_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cam_fps = cap.get(cv2.CAP_PROP_FPS)
+        print(f"[Camera] Opened successfully!")
+        print(f"[Camera] Resolution: {cam_width}x{cam_height}, FPS: {cam_fps}")
+        sys.stdout.flush()
+
         # MediaPipe 초기화
+        print("[MediaPipe] Initializing pose model...")
+        sys.stdout.flush()
+
         import mediapipe as mp
         mp_pose = mp.solutions.pose
         mp_drawing = mp.solutions.drawing_utils
@@ -443,15 +513,25 @@ class RealtimeExerciseRunner:
             min_detection_confidence=0.5,
             min_tracking_confidence=0.5
         )
+        print("[MediaPipe] Pose model initialized!")
+        sys.stdout.flush()
 
         self.is_running = True
         frame_count = 0
+        last_send_time = time.time()
+        last_log_time = time.time()
+
+        print(f"[Runner] Starting main loop at {FRAME_SEND_FPS}fps transmission rate")
+        print(f"[Runner] Sending data to: {BACKEND_URL}{API_FRONTEND_DATA}")
+        sys.stdout.flush()
 
         try:
             while self.is_running:
                 ret, frame = cap.read()
                 if not ret:
-                    break
+                    print("[Runner] Camera read failed, retrying...")
+                    time.sleep(0.1)
+                    continue
 
                 frame = cv2.flip(frame, 1)  # 좌우 반전
                 h, w = frame.shape[:2]
@@ -481,39 +561,55 @@ class RealtimeExerciseRunner:
                     # 세션 데이터 누적
                     self.session_data.add_frame_data(avg_emg, accuracy)
 
-                    # 스켈레톤 그리기
+                    # 스켈레톤 그리기 (프론트엔드 표시용)
                     mp_drawing.draw_landmarks(
                         frame,
                         results.pose_landmarks,
-                        mp_pose.POSE_CONNECTIONS
+                        mp_pose.POSE_CONNECTIONS,
+                        mp_drawing.DrawingSpec(color=(0, 255, 0), thickness=2, circle_radius=3),
+                        mp_drawing.DrawingSpec(color=(255, 255, 255), thickness=2)
                     )
 
-                # 프론트엔드로 전송 (매 5프레임마다)
-                if frame_count % 5 == 0:
+                # 오버레이 그리기 (프레임에 정보 표시)
+                self._draw_overlay(frame, left_emg, right_emg, accuracy, phase)
+
+                # 시간 기반 FPS 제어로 프론트엔드 전송
+                current_time = time.time()
+                if current_time - last_send_time >= FRAME_SEND_INTERVAL:
                     threading.Thread(
                         target=self.send_to_frontend,
                         args=(left_emg, right_emg, accuracy, self.session_data.total_reps,
-                              self.session_data.total_sets + 1),
+                              self.session_data.total_sets + 1, frame, phase),
                         daemon=True
                     ).start()
-
-                # 화면 표시
-                self._draw_overlay(frame, left_emg, right_emg, accuracy, phase)
-                cv2.imshow("Fit-Boss Exercise", frame)
-
-                if cv2.waitKey(1) & 0xFF == ord('q'):
-                    break
+                    last_send_time = current_time
 
                 frame_count += 1
+
+                # 5초마다 상태 로그 출력
+                if current_time - last_log_time >= 5.0:
+                    pose_detected = "YES" if results.pose_landmarks else "NO"
+                    print(f"[Loop] Frame #{frame_count} | Pose: {pose_detected} | EMG: L={left_emg} R={right_emg} | Acc: {accuracy} | Phase: {phase}")
+                    sys.stdout.flush()
+                    last_log_time = current_time
+
+                # CPU 과부하 방지 (추론 루프 조절)
+                time.sleep(0.01)
+
+        except Exception as e:
+            print(f"[ERROR] Main loop exception: {e}")
+            import traceback
+            traceback.print_exc()
+            sys.stdout.flush()
 
         finally:
             self.is_running = False
             cap.release()
-            cv2.destroyAllWindows()
             pose.close()
 
             # 게임 종료 처리
             print("\n[Session End] Sending summary to backend...")
+            sys.stdout.flush()
             self.send_session_end()
 
     def _draw_overlay(self, frame, left_emg: int, right_emg: int, accuracy: int, phase: str):
