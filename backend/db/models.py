@@ -201,8 +201,8 @@ class GameLog(Base):
     health_log_id = Column(BigInteger, ForeignKey("health_logs.health_log_id"), nullable=True) # type: ignore
 
     # 4. 게임 데이터 컬럼 (Type Hinting + ignore 적용)
-    avg_accuracy = Column(Float, default=0.0) # type: ignore
-    avg_emg_value = Column(Integer, default=0, nullable=False) # type: ignore
+    # avg_accuracy = Column(Float, default=0.0) # type: ignore
+    # avg_emg_value = Column(Integer, default=0, nullable=False) # type: ignore
     burned_calories = Column(Float, default=0.0) # type: ignore
     
     # nullable=True인 필드는 Optional[int]로 봐도 되지만, 편의상 int로 힌팅

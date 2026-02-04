@@ -83,32 +83,23 @@ class RealtimeDataRes(BaseModel):
 async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
     """
     [WebSocket] 실시간 운동 데이터 스트리밍 (Unity용)
-
-    Unity가 연결하면 해당 user_id의 운동 데이터를 실시간으로 수신
-    데이터 형식:
-    {
-        "user_id": 1,
-        "left_emg": 75,
-        "right_emg": 80,
-        "avg_emg": 77,
-        "accuracy": 95,
-        "damage": 15,
-        "rep_count": 5,
-        ...
-    }
     """
     await websocket.accept()
-    print(f"[WebSocket] Unity connected for user {user_id}")
+    print(f"[WebSocket] Connected: user_id={user_id}")
 
     try:
         # Redis Pub/Sub 구독
+        print(f"[WebSocket] Subscribing to Redis for user {user_id}...")
         async for data in realtime_service.subscribe_exercise_data(user_id):
+            print(f"[WebSocket] Sending data to client: {data}")
             await websocket.send_json(data)
 
     except WebSocketDisconnect:
-        print(f"[WebSocket] Unity disconnected for user {user_id}")
+        print(f"[WebSocket] Disconnected: user_id={user_id}")
     except Exception as e:
         print(f"[WebSocket] Error: {e}")
+        import traceback
+        traceback.print_exc()
     finally:
         print(f"[WebSocket] Connection closed for user {user_id}")
 

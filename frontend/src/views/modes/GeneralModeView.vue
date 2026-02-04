@@ -124,18 +124,22 @@ ChartJS.register(
 const router = useRouter();
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
+// -- 설정 변수 --
+const useRealData = ref(true); // true: 백엔드 웹소켓 데이터 사용, false: 내부 시뮬레이션 데이터 사용
+
 // -- 상태 변수 (State Variables) --
 const videoElement = ref(null);
 const stream = ref(null);
 const intervalId = ref(null);
 const timerInterval = ref(null);
+const socket = ref(null);
 
 // 세션 정보 (Session Info)
 const sessionId = ref(null);
 const userId = ref(null);
 
 const repCount = ref(0);
-const targetReps = ref(3);
+const targetReps = ref(3); // 목표 횟수 넉넉하게 설정
 const setCheck = ref(1);
 const feedbackText = ref("준비 자세를 취해주세요.");
 const isWarn = ref(false);
@@ -182,6 +186,7 @@ const chartOptions = {
     y: {
       beginAtZero: true,
       max: 100,
+      min: 0,
       grid: { color: "rgba(255, 255, 255, 0.1)" },
       ticks: { color: "#ccc" },
     },
@@ -240,15 +245,12 @@ const startWebcam = async () => {
 
 // 세션 시작 (백엔드 연동)
 const startSession = async () => {
-  userId.value = await getUserId();
-
   try {
-    // TODO: 백엔드 API 구현 후 연동 (추후 추가 예정)
     const res = await axios.post(
-      `${API_BASE_URL}/api/v1/realtime/session/start`,
+      `${API_BASE_URL}/realtime/session/start`,
       {
         user_id: userId.value,
-        sports_id: 1,
+        sports_id: 1, // 1: SideLunge, 2: DumbbellCurl, 3: Squat
       },
     );
     if (res.data.success) {
@@ -260,93 +262,141 @@ const startSession = async () => {
   }
 };
 
-// AI 데이터 시뮬레이션 (Fake AI)
+// [WebSocket] 실제 데이터 수신 연결
+const connectWebSocket = () => {
+  const wsProtocol = window.location.protocol === "https:" ? "wss" : "ws";
+  
+  // API_BASE_URL에서 도메인(Host)만 추출
+  // 예: https://i14e102.p.ssafy.io/api/v1 -> i14e102.p.ssafy.io
+  let host = "";
+  try {
+      const urlObj = new URL(API_BASE_URL);
+      host = urlObj.host;
+  } catch (e) {
+      // Fallback for relative URLs or errors
+      host = window.location.host; 
+  }
+
+  const wsUrl = `${wsProtocol}://${host}/ws/exercise/${userId.value}`;
+
+  console.log("Connecting to WebSocket:", wsUrl);
+  socket.value = new WebSocket(wsUrl);
+
+  socket.value.onopen = () => {
+    console.log("WebSocket Connected");
+  };
+
+  socket.value.onmessage = (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      console.log("[WS Recv]", data);
+
+      if (data) {
+        // 1. 차트/메트릭 업데이트
+        updateChartData(data.avg_emg || 0, data.accuracy || 0);
+
+        // 2. 카운트 업데이트
+        if (data.rep_count !== undefined) {
+          repCount.value = data.rep_count;
+        }
+
+        // 3. 세트 업데이트
+        if (data.set_count !== undefined) {
+            setCheck.value = data.set_count;
+        }
+
+        // 4. 피드백 텍스트 (단순 예시)
+        if (data.accuracy < 50) {
+            feedbackText.value = "자세를 조금 더 정확하게 잡아주세요!";
+            isWarn.value = true;
+        } else {
+            feedbackText.value = "아주 좋습니다! 계속하세요.";
+            isWarn.value = false;
+        }
+      }
+    } catch (e) {
+      console.error("WS Message Parse Error:", e);
+    }
+  };
+
+  socket.value.onclose = () => {
+    console.log("WebSocket Disconnected. Reconnecting in 3s...");
+    setTimeout(() => {
+        if (useRealData.value) connectWebSocket();
+    }, 3000);
+  };
+  
+  socket.value.onerror = (err) => {
+      console.error("WebSocket Error:", err);
+  };
+};
+
+const updateChartData = (emg, acc) => {
+    currentEMG.value = emg;
+    currentAccuracy.value = acc;
+
+    emgDataPoints.value.push(emg);
+    emgDataPoints.value.shift();
+    accDataPoints.value.push(acc);
+    accDataPoints.value.shift();
+};
+
+// AI 데이터 시뮬레이션 (Fake AI) - Fallback
 const simulateAIData = async () => {
   // 1. 랜덤 데이터 생성
   const emg = Math.floor(Math.random() * 40) + 30;
   const acc = Math.floor(Math.random() * 20) + 80;
 
   // 상태 업데이트
-  currentEMG.value = emg;
-  currentAccuracy.value = acc;
-
-  // 차트 데이터 업데이트 (Queue 방식)
-  emgDataPoints.value.push(emg);
-  emgDataPoints.value.shift();
-  accDataPoints.value.push(acc);
-  accDataPoints.value.shift();
+  updateChartData(emg, acc);
 
   // 횟수 카운팅 시뮬레이션
   if (Math.random() > 0.95 && repCount.value < targetReps.value) {
     repCount.value++;
-    feedbackText.value = "Good Job! Keep going!";
-    isWarn.value = false;
-
-    // 목표 달성 체크
-    if (repCount.value >= targetReps.value) {
-      currentPoseName.value = "Rest / Next: Lunge";
-      feedbackText.value = "세트 완료! 잠시 휴식하세요.";
-    }
-
-    setTimeout(() => {
-      if (repCount.value < targetReps.value) {
-        feedbackText.value = "허리를 펴고 천천히 내려가세요.";
-      }
-      isWarn.value = false;
-    }, 2000);
-  }
-
-  // 백엔드로 데이터 전송
-  if (sessionId.value) {
-    try {
-      // TODO: 실시간 데이터 전송 API (추후 추가 예정)
-      await axios.post(`${API_BASE_URL}/api/v1/realtime/data`, {
-        user_id: userId.value,
-        session_id: sessionId.value,
-        sports_id: 1,
-        left_emg: emg,
-        right_emg: emg,
-        accuracy: acc,
-        rep_count: repCount.value,
-        set_count: setCheck.value,
-        is_valid_rep: false,
-      });
-    } catch (e) {
-      // Silent fail
-    }
+    // 백엔드 전송 시뮬레이션은 생략 (실제 데이터 모드가 아니므로)
   }
 };
 
 // 나가기 처리 (Cleanup & Navigation)
 const handleExit = async () => {
-  // 1. 리소스 정리 (웹캠, 타이머)
+  // 1. 리소스 정리 (웹캠, 타이머, 소켓)
   if (stream.value) {
     stream.value.getTracks().forEach((track) => track.stop());
     stream.value = null;
   }
   if (intervalId.value) clearInterval(intervalId.value);
   if (timerInterval.value) clearInterval(timerInterval.value);
-
-  // 2. 세션 종료 요청 (Navigation 방해하지 않도록 처리)
-  if (sessionId.value && userId.value) {
-    // TODO: 세션 종료 API (추후 추가 예정)
-    axios
-      .post(`${API_BASE_URL}/api/v1/realtime/session/end`, {
-        user_id: userId.value,
-        session_id: sessionId.value,
-      })
-      .catch((e) => console.error("Session end error:", e));
+  if (socket.value) {
+      socket.value.onclose = null; // 재연결 방지
+      socket.value.close();
   }
 
-  // 3. 로비로 강제 이동
+  // 2. 세션 종료 요청
+  if (sessionId.value && userId.value) {
+    try {
+      await axios.post(`${API_BASE_URL}/api/v1/realtime/session/end`, {
+        user_id: userId.value,
+        session_id: sessionId.value,
+      });
+    } catch (e) {
+        console.error("Session end error:", e);
+    }
+  }
+
+  // 3. 로비로 이동
   window.location.href = "/lobby";
 };
 
 onMounted(async () => {
+  userId.value = await getUserId();
   await startWebcam();
   await startSession();
 
-  intervalId.value = setInterval(simulateAIData, 1000);
+  if (useRealData.value) {
+      connectWebSocket();
+  } else {
+      intervalId.value = setInterval(simulateAIData, 1000);
+  }
 
   timerInterval.value = setInterval(() => {
     elapsedTime.value = Date.now() - startTime.value;
@@ -359,6 +409,9 @@ onUnmounted(() => {
   }
   if (intervalId.value) clearInterval(intervalId.value);
   if (timerInterval.value) clearInterval(timerInterval.value);
+  if (socket.value) {
+      socket.value.close();
+  }
 });
 </script>
 
