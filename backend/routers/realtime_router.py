@@ -35,6 +35,7 @@ class SessionStartReq(BaseModel):
     user_id: int
     sports_id: int
     boss_id: Optional[int] = None
+    log_id: Optional[int] = None  # 게임 시작 시 받은 GameLog ID
 
 
 class SessionStartRes(BaseModel):
@@ -137,10 +138,13 @@ async def start_exercise_session(req: SessionStartReq):
     운동 세션 시작
 
     - 게임 시작 시 호출 (Unity가 game/start 후 log_id를 받아서 호출)
-    - session_id = log_id (문자열 변환)
+    - session_id = log_id (문자열 변환), 없으면 UUID 생성
     """
-    # [수정] UUID 대신 GameLog ID를 세션 ID로 사용
-    session_id = str(req.log_id)
+    # log_id가 있으면 사용, 없으면 UUID 생성
+    if req.log_id:
+        session_id = str(req.log_id)
+    else:
+        session_id = str(uuid.uuid4())
 
     success = await realtime_service.start_session(
         user_id=req.user_id,
