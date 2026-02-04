@@ -35,7 +35,7 @@ async def websocket_sensor_endpoint(websocket: WebSocket):
 
             # 3. 서비스 로직 (일단 주석 처리 추천)
             # 데이터가 잘 들어오는 게 확인될 때까지 서비스 로직은 잠시 꺼두세요.
-            # response = await sensor_service.process_sensor_data(data)
+            response = await sensor_service.process_sensor_data(data)
             
             # 4. 에코 (테스트용)
             # await websocket.send_json({"echo": data})
