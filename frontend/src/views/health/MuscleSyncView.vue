@@ -340,8 +340,8 @@ onUnmounted(() => {
     if (socket.value) socket.value.close();
 });
 // 임계값 설정 (환경에 따라 2000~3000 사이 조절 권장)
-const thresholdUp = 2000;
-const thresholdDown = 1000;
+const thresholdUp = 500;
+const thresholdDown = 400;
 
 // 웹소켓 연결
 const connectWebSocket = () => {
