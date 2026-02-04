@@ -67,8 +67,6 @@ class GameService:
         
         game_log.score = req.game_stats.score
         game_log.total_damage = req.game_stats.total_damage
-        game_log.avg_accuracy = req.game_stats.avg_accuracy
-        game_log.avg_emg_value = req.game_stats.avg_emg_value
         
         # [삭제] req.exercise_stats.burned_calories 참조 제거
 
