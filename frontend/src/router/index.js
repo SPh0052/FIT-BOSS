@@ -37,7 +37,7 @@ const router = createRouter({
             name: 'mypage',
             component: MyPageView
         },
-        
+
         {
             path: '/rank',
             name: 'rank',
@@ -47,6 +47,11 @@ const router = createRouter({
             path: '/muscle-sync',
             name: 'MuscleSync',
             component: MuscleSyncView
+        },
+        {
+            path: '/exercise-select',
+            name: 'exercise-select',
+            component: () => import('../views/modes/ExerciseSelectView.vue')
         },
         {
             path: '/general-mode',
