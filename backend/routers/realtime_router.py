@@ -11,6 +11,7 @@ REST 엔드포인트:
 - POST /api/v1/realtime/data : AI에서 실시간 데이터 전송
 """
 import asyncio
+import json
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
@@ -76,6 +77,27 @@ class RealtimeDataReq(BaseModel):
 class RealtimeDataRes(BaseModel):
     success: bool
     message: str
+
+
+class FrontendDataReq(BaseModel):
+    """프론트엔드용 실시간 데이터 (매 프레임)"""
+    user_id: int
+    session_id: str
+    sports_id: int
+    left_emg: int = 0
+    right_emg: int = 0
+    accuracy: int = 100
+    rep_count: int = 0
+    set_count: int = 1
+    timestamp: str = ""
+
+
+class SetCompleteReq(BaseModel):
+    """세트 완료 시 Unity로 전송할 데이터"""
+    user_id: int
+    session_id: str
+    set_count: int
+    total_damage: int  # 정수형 데미지
 
 
 # ========== WebSocket Endpoints ==========
@@ -206,10 +228,9 @@ async def end_exercise_session(req: SessionEndReq, db: Session = Depends(get_db)
 @router.post("/api/v1/realtime/data", response_model=RealtimeDataRes)
 async def receive_realtime_data(req: RealtimeDataReq):
     """
-    AI에서 실시간 데이터 수신 (0.5초 주기)
+    [기존 호환용] AI에서 실시간 데이터 수신
 
-    - AI 모델에서 HTTP POST로 전송
-    - Redis Pub/Sub으로 Unity에 전달
+    주의: 새로운 구조에서는 frontend-data와 set-complete를 사용합니다.
     """
     avg_emg = (req.left_emg + req.right_emg) // 2
 
@@ -237,6 +258,71 @@ async def receive_realtime_data(req: RealtimeDataReq):
         return RealtimeDataRes(success=True, message="OK")
     else:
         return RealtimeDataRes(success=False, message="Publish failed")
+
+
+@router.post("/api/v1/realtime/frontend-data", response_model=RealtimeDataRes)
+async def receive_frontend_data(req: FrontendDataReq):
+    """
+    [프론트엔드용] 매 프레임 실시간 데이터 수신
+
+    - 매 프레임(또는 5프레임 단위)으로 AI에서 전송
+    - 프론트엔드 막대그래프 업데이트용
+    - Redis 발행 없음 (프론트엔드 직접 수신 또는 WebSocket 브로드캐스트)
+    """
+    avg_emg = (req.left_emg + req.right_emg) // 2
+
+    # 세션 데이터 누적 (평균 계산용)
+    await realtime_service.accumulate_frontend_data(
+        user_id=req.user_id,
+        session_id=req.session_id,
+        emg=avg_emg,
+        accuracy=req.accuracy,
+        rep_count=req.rep_count
+    )
+
+    # WebSocket으로 프론트엔드에 브로드캐스트 (선택사항)
+    await manager.broadcast_to_user(req.user_id, {
+        "type": "REALTIME_DATA",
+        "left_emg": req.left_emg,
+        "right_emg": req.right_emg,
+        "avg_emg": avg_emg,
+        "accuracy": req.accuracy,
+        "rep_count": req.rep_count,
+        "set_count": req.set_count,
+        "timestamp": req.timestamp or datetime.now().isoformat()
+    })
+
+    return RealtimeDataRes(success=True, message="OK")
+
+
+@router.post("/api/v1/realtime/set-complete", response_model=RealtimeDataRes)
+async def receive_set_complete(req: SetCompleteReq):
+    """
+    [Unity용] 세트 완료 시 데미지 전송
+
+    - 1세트(3회) 완료 시점에만 호출
+    - Total Damage를 Redis로 Unity에 전송
+    - 데미지 공식: Σ(기본데미지 × Max근활성도 × Max정확도) 정수화
+    """
+    channel = f"exercise:session:{req.user_id}"
+
+    message = {
+        "type": "SET_COMPLETE",
+        "user_id": req.user_id,
+        "session_id": req.session_id,
+        "set_count": req.set_count,
+        "total_damage": req.total_damage,  # 정수!
+        "timestamp": datetime.now().isoformat()
+    }
+
+    try:
+        # Redis Publish (Unity가 Subscribe)
+        await realtime_service.redis.publish(channel, json.dumps(message))
+        print(f"[SetComplete] Published to {channel}: damage={req.total_damage}")
+        return RealtimeDataRes(success=True, message=f"Damage {req.total_damage} sent to Unity")
+    except Exception as e:
+        print(f"[SetComplete] Redis publish failed: {e}")
+        return RealtimeDataRes(success=False, message=str(e))
 
 
 def calculate_damage(avg_emg: int, accuracy: int) -> int:

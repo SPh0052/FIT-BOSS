@@ -228,6 +228,31 @@ class RealtimeExerciseService:
         data = await self.redis.get(key)
         return json.loads(data) if data else None
 
+    # ========== 프론트엔드 실시간 데이터 (세트 단위 구조용) ==========
+    async def accumulate_frontend_data(
+        self,
+        user_id: int,
+        session_id: str,
+        emg: int,
+        accuracy: int,
+        rep_count: int
+    ):
+        """
+        프론트엔드용 실시간 데이터 누적 (매 프레임)
+
+        세션 종료 시 평균 계산에 사용됩니다.
+        Redis Publish는 하지 않습니다 (세트 완료 시에만 Publish).
+        """
+        key = self._get_session_key(user_id, session_id)
+        record = {
+            "timestamp": datetime.now().isoformat(),
+            "avg_emg": emg,
+            "accuracy": accuracy,
+            "rep_count": rep_count
+        }
+        await self.redis.rpush(key, json.dumps(record))
+        await self.redis.expire(key, 3600)  # 1시간 TTL
+
 
 # 전역 서비스 인스턴스
 realtime_service = RealtimeExerciseService()
