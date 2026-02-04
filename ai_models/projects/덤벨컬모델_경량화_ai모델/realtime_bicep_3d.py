@@ -42,6 +42,14 @@ except ImportError:
     PERSONALIZED_MODEL_AVAILABLE = False
     print("[경고] adapter_model 모듈을 찾을 수 없습니다. 개인화 추론 비활성화.")
 
+# 자세 정확도 계산
+try:
+    from utils.pose_accuracy import DumbbellCurlAccuracyCalculator
+    POSE_ACCURACY_AVAILABLE = True
+except ImportError:
+    POSE_ACCURACY_AVAILABLE = False
+    print("[경고] pose_accuracy 모듈을 찾을 수 없습니다. 기본 정확도 사용.")
+
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
@@ -86,6 +94,24 @@ BACKEND_REALTIME_URL = "http://127.0.0.1:8000"  # 백엔드 URL
 
 # ========== 개인화 모델 설정 ==========
 USE_PERSONALIZED_MODEL = True  # True: 사용자 어댑터 사용, False: 범용 모델만 사용
+
+# ========== 자세 정확도 설정 ==========
+# 정확도 감점 가중치 (100점 만점)
+ACCURACY_PENALTIES = {
+    "spine_tilt": 35,      # 상체 반동
+    "elbow_drift": 25,     # 팔꿈치 흔들림
+    "shoulder_hike": 20,   # 어깨 올라감
+    "wrist_angle": 12,     # 손목 꺾임
+    "rom": 8,              # 가동 범위 부족
+}
+
+# 오류 감지 임계값
+SPINE_TILT_MAX = 15.0          # 상체 기울기 최대 허용 (도)
+ELBOW_DRIFT_MAX = 0.08         # 팔꿈치 이동 최대 허용 (정규화)
+SHOULDER_HIKE_MAX = 0.05       # 어깨 상승 최대 허용 (정규화)
+WRIST_ANGLE_MIN = 155.0        # 손목 각도 최소 허용 (도)
+ROM_MAX_FLEX = 50.0            # 수축 시 최대 각도 (이상이면 감점)
+ROM_MAX_EXT = 150.0            # 이완 시 최소 각도 (이하면 감점)
 
 # MediaPipe Pose 인덱스 (pose_world_landmarks)
 MP_L_SHOULDER, MP_R_SHOULDER = 11, 12
@@ -292,7 +318,90 @@ def apply_noise_gate(emg_value):
     return emg_value if emg_value > NOISE_THRESHOLD else 0
 
 
-def create_dual_bar_graph(l_emg, r_emg, l_angle, r_angle, width=280, height=380):
+def calculate_pose_accuracy(joints, elbow_angle, ref_joints=None, phase="CURL"):
+    """
+    실시간 자세 정확도 계산 (0-100점)
+
+    Args:
+        joints: 현재 관절 좌표 딕셔너리
+        elbow_angle: 현재 팔꿈치 각도
+        ref_joints: 기준 자세 (팔 편 상태)
+        phase: 운동 단계 ("EXT", "CURL", "MID")
+
+    Returns:
+        (accuracy_score, errors_list)
+    """
+    score = 100
+    errors = []
+
+    # 필요한 관절 추출
+    shoulder = joints.get('R_Shoulder')
+    elbow = joints.get('R_Elbow')
+    wrist = joints.get('R_Wrist')
+    hip = joints.get('R_Hip')
+    l_shoulder = joints.get('L_Shoulder')
+    r_shoulder = joints.get('R_Shoulder')
+
+    if shoulder is None or elbow is None or wrist is None:
+        return score, errors
+
+    # 어깨 너비 (정규화용)
+    shoulder_width = 1.0
+    if l_shoulder is not None and r_shoulder is not None:
+        shoulder_width = np.linalg.norm(r_shoulder - l_shoulder) + 1e-8
+
+    # 1. 상체 기울기 (spine_tilt) - CURL 단계에서만 체크
+    if hip is not None and phase == "CURL":
+        spine_vec = shoulder - hip
+        vertical = np.array([0, -1, 0])  # Y축 위쪽
+        cos_angle = np.dot(spine_vec, vertical) / (np.linalg.norm(spine_vec) + 1e-8)
+        spine_tilt = np.degrees(np.arccos(np.clip(abs(cos_angle), 0, 1)))
+        if spine_tilt > SPINE_TILT_MAX:
+            score -= ACCURACY_PENALTIES["spine_tilt"]
+            errors.append("spine_tilt")
+
+    # 2. 팔꿈치 이동 (elbow_drift) - 기준 자세 대비
+    if ref_joints and 'R_Elbow' in ref_joints:
+        ref_elbow = ref_joints['R_Elbow']
+        elbow_drift = np.linalg.norm(elbow - ref_elbow) / shoulder_width
+        if elbow_drift > ELBOW_DRIFT_MAX:
+            score -= ACCURACY_PENALTIES["elbow_drift"]
+            errors.append("elbow_drift")
+
+    # 3. 어깨 상승 (shoulder_hike) - 기준 자세 대비
+    if ref_joints and 'R_Shoulder' in ref_joints:
+        ref_shoulder = ref_joints['R_Shoulder']
+        # Y축 상승량만 체크
+        shoulder_hike = (ref_shoulder[1] - shoulder[1]) / shoulder_width
+        if shoulder_hike > SHOULDER_HIKE_MAX:
+            score -= ACCURACY_PENALTIES["shoulder_hike"]
+            errors.append("shoulder_hike")
+
+    # 4. 손목 각도 (간단히 전완 각도로 대체)
+    forearm_vec = wrist - elbow
+    vertical = np.array([0, -1, 0])
+    wrist_angle = np.degrees(np.arccos(
+        np.clip(np.dot(forearm_vec, vertical) / (np.linalg.norm(forearm_vec) + 1e-8), -1, 1)
+    ))
+    if wrist_angle < WRIST_ANGLE_MIN:
+        score -= ACCURACY_PENALTIES["wrist_angle"]
+        errors.append("wrist_angle")
+
+    # 5. 가동 범위 (ROM)
+    if phase == "CURL" and elbow_angle > ROM_MAX_FLEX:
+        score -= ACCURACY_PENALTIES["rom"]
+        errors.append("rom")
+    elif phase == "EXT" and elbow_angle < ROM_MAX_EXT:
+        score -= ACCURACY_PENALTIES["rom"]
+        errors.append("rom")
+
+    # 최소 0점
+    score = max(0, score)
+
+    return score, errors
+
+
+def create_dual_bar_graph(l_emg, r_emg, l_angle, r_angle, accuracy=100, width=280, height=380):
     """좌/우 이두박근 EMG 막대 그래프 (Y축: 0-100%)"""
     canvas = np.zeros((height, width, 3), dtype=np.uint8)
     canvas[:] = (40, 40, 40)
@@ -343,10 +452,15 @@ def create_dual_bar_graph(l_emg, r_emg, l_angle, r_angle, width=280, height=380)
     cv2.putText(canvas, f'{r_angle:.0f}deg', (r_bar_x + 5, y_angle),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, (200, 200, 200), 1)
 
-    # 평균
+    # 평균 EMG
     avg_emg = (l_emg + r_emg) // 2
-    cv2.putText(canvas, f'Avg: {avg_emg}', (width // 2 - 30, y_angle + 30),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (100, 255, 100), 2)
+    cv2.putText(canvas, f'EMG: {avg_emg}', (width // 2 - 35, y_angle + 30),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.55, (100, 255, 100), 2)
+
+    # 정확도 표시
+    acc_color = (100, 255, 100) if accuracy >= 70 else (100, 255, 255) if accuracy >= 40 else (100, 100, 255)
+    cv2.putText(canvas, f'ACC: {accuracy}', (width // 2 - 35, y_angle + 55),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.55, acc_color, 2)
 
     # 좌표계 표시
     cv2.putText(canvas, '3D World Coords', (50, height - 50),
@@ -468,7 +582,9 @@ DEBUG_MODE = False
 frame_count = 0
 rep_count = 0  # 운동 횟수
 last_stream_time = time.time()
-accuracy = 100  # 자세 정확도 (TODO: 실제 자세 분석 로직 추가)
+accuracy = 100  # 자세 정확도 (5가지 오류 기반 실시간 계산)
+ref_joints = None  # 기준 자세 (팔 편 상태에서 자동 캡처)
+accuracy_errors = []  # 현재 감지된 오류들
 
 # ========== 실시간 스트리밍 초기화 ==========
 publisher = None
@@ -545,6 +661,29 @@ while True:
         r_elbow_cos = compute_angle(joints['R_Shoulder'], joints['R_Elbow'], joints['R_Wrist'])
         elbow_l_deg = np.degrees(np.arccos(np.clip(l_elbow_cos, -1, 1)))
         elbow_r_deg = np.degrees(np.arccos(np.clip(r_elbow_cos, -1, 1)))
+
+        # ========== 자세 정확도 계산 ==========
+        # 운동 단계 결정 (팔 각도 기준)
+        avg_elbow = (elbow_l_deg + elbow_r_deg) / 2
+        if avg_elbow > 140:
+            current_phase = "EXT"
+        elif avg_elbow < 80:
+            current_phase = "CURL"
+        else:
+            current_phase = "MID"
+
+        # 기준 자세 캡처 (팔 편 상태에서 자동)
+        if ref_joints is None and current_phase == "EXT":
+            ref_joints = {k: v.copy() for k, v in joints.items()}
+            print("[기준 자세] 캡처 완료 (팔 편 상태)")
+
+        # 정확도 계산 (오른팔 기준, 양팔 평균도 가능)
+        accuracy, accuracy_errors = calculate_pose_accuracy(
+            joints, elbow_r_deg, ref_joints, current_phase
+        )
+
+        if DEBUG_MODE and frame_count % 30 == 0 and accuracy_errors:
+            print(f"[정확도] {accuracy}점 | 오류: {accuracy_errors}")
 
         # 피처 추출
         features, angles = extract_features(joints, list(angles_history))
@@ -667,7 +806,7 @@ while True:
 
     # 레이아웃
     cam_small = cv2.resize(frame, (400, 380))
-    graph = create_dual_bar_graph(left_emg, right_emg, elbow_l_deg, elbow_r_deg)
+    graph = create_dual_bar_graph(left_emg, right_emg, elbow_l_deg, elbow_r_deg, accuracy)
 
     title = np.zeros((50, 280, 3), dtype=np.uint8)
     title[:] = (30, 30, 30)
@@ -686,8 +825,18 @@ while True:
     stream_text = "STREAM" if publisher else "OFF"
     cv2.putText(canvas, f'Buffer: {len(feature_buffer)}/{SEQ_LEN} | Mode: {mode_text} | {stream_text}', (10, 25),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
-    cv2.putText(canvas, f'L Bicep: {left_emg}  R Bicep: {right_emg}  Rep: {rep_count}  User: {USER_ID}', (10, 50),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+
+    # EMG + 정확도 표시
+    acc_color = (0, 255, 0) if accuracy >= 70 else (0, 255, 255) if accuracy >= 40 else (0, 100, 255)
+    cv2.putText(canvas, f'L:{left_emg} R:{right_emg} ACC:{accuracy} Rep:{rep_count}', (10, 50),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.6, acc_color, 2)
+
+    # 오류 표시 (있으면)
+    if accuracy_errors:
+        error_text = ' '.join([e[:5] for e in accuracy_errors])  # 축약
+        cv2.putText(canvas, f'Err: {error_text}', (300, 50),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (100, 100, 255), 1)
+
     swap_indicator = "SWAP" if SWAP_LEFT_RIGHT else "ORIG"
     personal_indicator = "P:ON" if PERSONALIZED_ENABLED else "P:OFF"
     cv2.putText(canvas, f"'m':mode 'p':{personal_indicator} 's':save 'r':reset 'd':debug 'l':{swap_indicator} 't':stream 'q':quit", (10, 75),
@@ -706,7 +855,8 @@ while True:
     elif key == ord('r'):
         feature_buffer.clear()
         angles_history.clear()
-        print("[리셋] 버퍼 초기화")
+        ref_joints = None  # 기준 자세도 리셋
+        print("[리셋] 버퍼 및 기준 자세 초기화")
     elif key == ord('d'):
         DEBUG_MODE = not DEBUG_MODE
         print(f"[디버그] {'ON' if DEBUG_MODE else 'OFF'}")
