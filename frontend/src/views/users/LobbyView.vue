@@ -279,9 +279,9 @@ const downloadLauncher = () => {
   window.location.href = "http://localhost:5173/download/FitBoss_SetUP.exe";
 };
 
-// 개인 피트니스 모드 시작
+// 개인 피트니스 모드 시작 - 운동 선택 페이지로 이동
 const startPersonalFitness = () => {
-  router.push("/general-mode");
+  router.push("/exercise-select");
 };
 
 // 마이페이지 이동

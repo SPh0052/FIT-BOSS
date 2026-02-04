@@ -1,20 +1,38 @@
 <template>
   <div class="general-mode-container">
-    <!-- 1. Background Webcam Feed -->
+    <!-- 1. AI 처리된 영상 프레임 (Canvas) -->
+    <canvas
+      ref="canvasElement"
+      class="ai-canvas"
+      :class="{ 'hidden': !hasAIFrame && !useRealData }"
+    ></canvas>
+
+    <!-- 2. 로컬 웹캠 피드 (폴백 모드일 때만) -->
     <video
       ref="videoElement"
       class="webcam-feed"
+      :class="{ 'hidden': useRealData }"
       autoplay
       playsinline
       muted
     ></video>
+
+    <!-- 3. AI 로딩 상태 (AI 모드이지만 프레임이 아직 없을 때) -->
+    <div class="ai-loading" v-if="useRealData && !hasAIFrame">
+      <div class="loading-spinner"></div>
+      <div class="loading-text">AI 카메라 연결 중...</div>
+      <div class="loading-sub">{{ exerciseConfig.name }} 모델 로딩</div>
+    </div>
 
     <!-- Dark overlay for better text visibility -->
     <div class="overlay-dim"></div>
 
     <!-- 2. Header / Top Bar -->
     <header class="top-status-bar">
-      <!-- Badge Removed -->
+      <div class="exercise-badge">
+        <span class="badge-icon">{{ exerciseConfig.icon }}</span>
+        <span class="badge-text">{{ exerciseConfig.name }}</span>
+      </div>
       <div class="timer">
         {{ formattedTime }}
       </div>
@@ -45,46 +63,84 @@
       </div>
     </footer>
 
-    <!-- 4. Right Area: Reference & Charts -->
+    <!-- 4. Right Panel: Reference & Real-time Analysis -->
     <div class="right-panel">
       <!-- Reference Pose (Top-Right) -->
       <div class="reference-box glass-panel">
         <div class="panel-header">REFERENCE POSE</div>
         <div class="reference-content">
-          <!-- Image Display -->
-          <div
-            class="model-display"
-            v-if="currentPoseName === 'Standard Squat'"
-          >
+          <!-- Dynamic Image Display based on exercise type -->
+          <div class="model-display" v-if="exerciseConfig.image">
             <img
-              src="../../assets/squat_pose02.gif"
-              alt="Squat Pose"
+              :src="exerciseConfig.image"
+              :alt="exerciseConfig.name"
               class="pose-img"
             />
-            <div class="pose-label">{{ currentPoseName }}</div>
+            <div class="pose-label">{{ exerciseConfig.name }}</div>
           </div>
-          <!-- Text Fallback for others -->
+          <!-- Text Fallback -->
           <div class="model-placeholder" v-else>
-            <span class="model-icon">🧘</span>
-            <span>{{ currentPoseName }}</span>
+            <span class="model-icon">{{ exerciseConfig.icon }}</span>
+            <span>{{ exerciseConfig.name }}</span>
           </div>
         </div>
       </div>
 
-      <!-- Real-time Analysis Charts (Bottom-Right) -->
-      <div class="chart-box glass-panel mt-4">
+      <!-- Real-time Analysis: Bar Graphs (Bottom-Right) -->
+      <div class="chart-box glass-panel">
         <div class="panel-header">REAL-TIME ANALYSIS</div>
+
+        <!-- Bar Graph Section -->
+        <div class="bar-graph-container">
+          <!-- EMG Bar (Left) -->
+          <div class="bar-item">
+            <div class="bar-label">
+              <span class="label-icon">💪</span>
+              <span class="label-text">근활성도</span>
+            </div>
+            <div class="bar-wrapper">
+              <div class="bar-track">
+                <div
+                  class="bar-fill bar-emg"
+                  :style="{ height: `${currentEMG}%` }"
+                ></div>
+              </div>
+              <div class="bar-value">{{ currentEMG }}%</div>
+            </div>
+          </div>
+
+          <!-- Accuracy Bar (Right) -->
+          <div class="bar-item">
+            <div class="bar-label">
+              <span class="label-icon">🎯</span>
+              <span class="label-text">정확도</span>
+            </div>
+            <div class="bar-wrapper">
+              <div class="bar-track">
+                <div
+                  class="bar-fill bar-acc"
+                  :style="{ height: `${currentAccuracy}%` }"
+                ></div>
+              </div>
+              <div class="bar-value text-mint">{{ currentAccuracy }}%</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Line Chart (optional, below bars) -->
         <div class="chart-container">
           <Line :data="chartData" :options="chartOptions" />
         </div>
+
+        <!-- Metrics Summary -->
         <div class="metrics-summary">
           <div class="metric-item">
-            <span class="label">근육 활성도</span>
-            <span class="value">{{ currentEMG }}%</span>
+            <span class="label">L-EMG</span>
+            <span class="value">{{ leftEMG }}%</span>
           </div>
           <div class="metric-item">
-            <span class="label">정확도</span>
-            <span class="value text-mint">{{ currentAccuracy }}%</span>
+            <span class="label">R-EMG</span>
+            <span class="value">{{ rightEMG }}%</span>
           </div>
         </div>
       </div>
@@ -93,8 +149,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from "vue";
-import { useRouter } from "vue-router";
+import { ref, onMounted, onUnmounted, computed, watch } from "vue";
+import { useRouter, useRoute } from "vue-router";
 import axios from "axios";
 import Swal from "sweetalert2";
 
@@ -111,6 +167,9 @@ import {
 } from "chart.js";
 import { Line } from "vue-chartjs";
 
+// Import exercise images
+import squatGif from "../../assets/squat_pose02.gif";
+
 ChartJS.register(
   CategoryScale,
   LinearScale,
@@ -122,34 +181,73 @@ ChartJS.register(
 );
 
 const router = useRouter();
+const route = useRoute();
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
+// -- 운동 설정 데이터 --
+const exerciseConfigs = {
+  squat: {
+    type: "squat",
+    name: "스쿼트",
+    icon: "🦵",
+    image: squatGif,
+    sportsId: 1,
+    targetMuscle: "햄스트링",
+  },
+  dumbbell_curl: {
+    type: "dumbbell_curl",
+    name: "덤벨 컬",
+    icon: "💪",
+    image: null, // 이미지가 있으면 import해서 추가
+    sportsId: 2,
+    targetMuscle: "이두박근",
+  },
+  side_lunge: {
+    type: "side_lunge",
+    name: "사이드 런지",
+    icon: "🏃",
+    image: null,
+    sportsId: 3,
+    targetMuscle: "대퇴사두근",
+  },
+};
+
+// -- 현재 운동 설정 --
+const exerciseType = ref("squat");
+const exerciseConfig = computed(() => {
+  return exerciseConfigs[exerciseType.value] || exerciseConfigs.squat;
+});
+
 // -- 설정 변수 --
-const useRealData = ref(true); // true: 백엔드 웹소켓 데이터 사용, false: 내부 시뮬레이션 데이터 사용
+const useRealData = ref(true); // true: 백엔드 WebSocket 사용
 
 // -- 상태 변수 (State Variables) --
 const videoElement = ref(null);
+const canvasElement = ref(null);  // AI 프레임 렌더링용 Canvas
+const hasAIFrame = ref(false);    // AI 프레임 수신 여부
 const stream = ref(null);
 const intervalId = ref(null);
 const timerInterval = ref(null);
 const socket = ref(null);
+const frameImage = new Image();   // Base64 이미지 로딩용
 
 // 세션 정보 (Session Info)
 const sessionId = ref(null);
 const userId = ref(null);
 
 const repCount = ref(0);
-const targetReps = ref(3); // 목표 횟수 넉넉하게 설정
+const targetReps = ref(3);
 const setCheck = ref(1);
 const feedbackText = ref("준비 자세를 취해주세요.");
 const isWarn = ref(false);
 const startTime = ref(Date.now());
 const elapsedTime = ref(0);
 
-const currentPoseName = ref("Standard Squat"); // 동적 포즈 이름
-
+// EMG & Accuracy 데이터
 const currentEMG = ref(0);
 const currentAccuracy = ref(0);
+const leftEMG = ref(0);
+const rightEMG = ref(0);
 
 // 차트 데이터 설정 (Chart Data Config)
 const maxDataPoints = 20;
@@ -161,7 +259,7 @@ const chartData = computed(() => ({
   labels: chartLabels.value,
   datasets: [
     {
-      label: "Muscle Activity",
+      label: "EMG",
       backgroundColor: "rgba(255, 99, 132, 0.2)",
       borderColor: "#ff6384",
       data: emgDataPoints.value,
@@ -188,7 +286,7 @@ const chartOptions = {
       max: 100,
       min: 0,
       grid: { color: "rgba(255, 255, 255, 0.1)" },
-      ticks: { color: "#ccc" },
+      ticks: { color: "#ccc", font: { size: 10 } },
     },
     x: {
       display: false,
@@ -196,7 +294,7 @@ const chartOptions = {
   },
   plugins: {
     legend: {
-      labels: { color: "#fff" },
+      display: false,
     },
   },
   animation: false,
@@ -206,12 +304,19 @@ const chartOptions = {
 
 const formattedTime = computed(() => {
   const totalSeconds = Math.floor(elapsedTime.value / 1000);
-  const m = Math.floor(totalSeconds / 60)
-    .toString()
-    .padStart(2, "0");
+  const m = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
   const s = (totalSeconds % 60).toString().padStart(2, "0");
   return `${m}:${s}`;
 });
+
+// Query 파라미터에서 운동 타입 가져오기
+const initExerciseType = () => {
+  const typeParam = route.query.type;
+  if (typeParam && exerciseConfigs[typeParam]) {
+    exerciseType.value = typeParam;
+  }
+  console.log(`[Exercise] Type: ${exerciseType.value}, SportsId: ${exerciseConfig.value.sportsId}`);
+};
 
 // 사용자 ID 가져오기
 const getUserId = async () => {
@@ -250,7 +355,7 @@ const startSession = async () => {
       `${API_BASE_URL}/realtime/session/start`,
       {
         user_id: userId.value,
-        sports_id: 1, // 1: SideLunge, 2: DumbbellCurl, 3: Squat
+        sports_id: exerciseConfig.value.sportsId,
       },
     );
     if (res.data.success) {
@@ -262,23 +367,52 @@ const startSession = async () => {
   }
 };
 
+// AI 추론 시작 (자동)
+const startAIInference = async () => {
+  try {
+    console.log(`[AI] Starting inference for ${exerciseType.value}...`);
+    const res = await axios.post(`${API_BASE_URL}/realtime/ai/start`, {
+      user_id: userId.value,
+      exercise_type: exerciseType.value,
+      session_id: sessionId.value,
+      camera_index: 0,
+    });
+    if (res.data.success) {
+      console.log(`[AI] Inference started: PID=${res.data.pid}`);
+    } else {
+      console.error("[AI] Failed to start:", res.data.message);
+    }
+  } catch (e) {
+    console.error("[AI] Start Error:", e);
+  }
+};
+
+// AI 추론 종료
+const stopAIInference = async () => {
+  try {
+    console.log("[AI] Stopping inference...");
+    const res = await axios.post(`${API_BASE_URL}/realtime/ai/stop`, {
+      user_id: userId.value,
+    });
+    console.log("[AI] Stop result:", res.data.message);
+  } catch (e) {
+    console.error("[AI] Stop Error:", e);
+  }
+};
+
 // [WebSocket] 실제 데이터 수신 연결
 const connectWebSocket = () => {
   const wsProtocol = window.location.protocol === "https:" ? "wss" : "ws";
-  
-  // API_BASE_URL에서 도메인(Host)만 추출
-  // 예: https://i14e102.p.ssafy.io/api/v1 -> i14e102.p.ssafy.io
+
   let host = "";
   try {
-      const urlObj = new URL(API_BASE_URL);
-      host = urlObj.host;
+    const urlObj = new URL(API_BASE_URL);
+    host = urlObj.host;
   } catch (e) {
-      // Fallback for relative URLs or errors
-      host = window.location.host; 
+    host = window.location.host;
   }
 
   const wsUrl = `${wsProtocol}://${host}/ws/exercise/${userId.value}`;
-
   console.log("Connecting to WebSocket:", wsUrl);
   socket.value = new WebSocket(wsUrl);
 
@@ -289,29 +423,63 @@ const connectWebSocket = () => {
   socket.value.onmessage = (event) => {
     try {
       const data = JSON.parse(event.data);
-      console.log("[WS Recv]", data);
+
+      // ping 메시지 무시
+      if (data.type === "ping") return;
+
+      // 디버깅: 수신 데이터 로그 (프레임 제외)
+      if (data.type === "REALTIME_DATA") {
+        console.log(`[WS] EMG: L=${data.left_emg} R=${data.right_emg}, Acc=${data.accuracy}, Phase=${data.phase}, Frame=${data.frame ? 'YES' : 'NO'}`);
+      }
 
       if (data) {
-        // 1. 차트/메트릭 업데이트
-        updateChartData(data.avg_emg || 0, data.accuracy || 0);
+        // 1. 좌/우 EMG 업데이트
+        if (data.left_emg !== undefined) {
+          leftEMG.value = data.left_emg;
+        }
+        if (data.right_emg !== undefined) {
+          rightEMG.value = data.right_emg;
+        }
 
-        // 2. 카운트 업데이트
+        // 2. 평균 EMG 및 정확도 업데이트
+        const avgEmg = data.avg_emg || Math.round((leftEMG.value + rightEMG.value) / 2);
+        const accuracy = data.accuracy !== undefined ? data.accuracy : 0;
+        updateChartData(avgEmg, accuracy);
+
+        // 3. 카운트 업데이트
         if (data.rep_count !== undefined) {
           repCount.value = data.rep_count;
         }
 
-        // 3. 세트 업데이트
+        // 4. 세트 업데이트
         if (data.set_count !== undefined) {
-            setCheck.value = data.set_count;
+          setCheck.value = data.set_count;
         }
 
-        // 4. 피드백 텍스트 (단순 예시)
-        if (data.accuracy < 50) {
-            feedbackText.value = "자세를 조금 더 정확하게 잡아주세요!";
-            isWarn.value = true;
+        // 5. 피드백 텍스트 (Phase 기반)
+        if (data.phase && data.phase !== "UNKNOWN") {
+          const phaseText = {
+            "READY": "준비 자세입니다.",
+            "DOWN": "내려가는 중...",
+            "BOTTOM": "최저점! 힘을 주세요!",
+            "UP": "올라오세요!",
+          };
+          feedbackText.value = phaseText[data.phase] || feedbackText.value;
+        }
+
+        if (accuracy < 50) {
+          feedbackText.value = "자세를 조금 더 정확하게 잡아주세요!";
+          isWarn.value = true;
+        } else if (accuracy < 70) {
+          feedbackText.value = "좋아요! 조금 더 자세에 집중하세요.";
+          isWarn.value = false;
         } else {
-            feedbackText.value = "아주 좋습니다! 계속하세요.";
-            isWarn.value = false;
+          isWarn.value = false;
+        }
+
+        // 6. AI 프레임 렌더링 (Canvas)
+        if (data.frame) {
+          renderAIFrame(data.frame);
         }
       }
     } catch (e) {
@@ -322,44 +490,91 @@ const connectWebSocket = () => {
   socket.value.onclose = () => {
     console.log("WebSocket Disconnected. Reconnecting in 3s...");
     setTimeout(() => {
-        if (useRealData.value) connectWebSocket();
+      if (useRealData.value) connectWebSocket();
     }, 3000);
   };
-  
+
   socket.value.onerror = (err) => {
-      console.error("WebSocket Error:", err);
+    console.error("WebSocket Error:", err);
   };
+};
+
+// AI 프레임을 Canvas에 렌더링
+const renderAIFrame = (base64Frame) => {
+  if (!canvasElement.value) return;
+
+  const canvas = canvasElement.value;
+  const ctx = canvas.getContext("2d");
+
+  // Base64 이미지 로드 및 렌더링
+  frameImage.onload = () => {
+    // Canvas 크기를 이미지 비율에 맞게 조정
+    const containerWidth = window.innerWidth;
+    const containerHeight = window.innerHeight;
+    const imgRatio = frameImage.width / frameImage.height;
+    const containerRatio = containerWidth / containerHeight;
+
+    let drawWidth, drawHeight;
+    if (imgRatio > containerRatio) {
+      drawHeight = containerHeight;
+      drawWidth = containerHeight * imgRatio;
+    } else {
+      drawWidth = containerWidth;
+      drawHeight = containerWidth / imgRatio;
+    }
+
+    canvas.width = containerWidth;
+    canvas.height = containerHeight;
+
+    // 중앙 정렬하여 그리기
+    const offsetX = (containerWidth - drawWidth) / 2;
+    const offsetY = (containerHeight - drawHeight) / 2;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(frameImage, offsetX, offsetY, drawWidth, drawHeight);
+
+    // AI 프레임 수신 표시
+    if (!hasAIFrame.value) {
+      hasAIFrame.value = true;
+      console.log("[Canvas] AI frame rendering started");
+    }
+  };
+
+  frameImage.src = `data:image/jpeg;base64,${base64Frame}`;
 };
 
 const updateChartData = (emg, acc) => {
-    currentEMG.value = emg;
-    currentAccuracy.value = acc;
+  currentEMG.value = emg;
+  currentAccuracy.value = acc;
 
-    emgDataPoints.value.push(emg);
-    emgDataPoints.value.shift();
-    accDataPoints.value.push(acc);
-    accDataPoints.value.shift();
+  emgDataPoints.value.push(emg);
+  emgDataPoints.value.shift();
+  accDataPoints.value.push(acc);
+  accDataPoints.value.shift();
 };
 
-// AI 데이터 시뮬레이션 (Fake AI) - Fallback
+// AI 데이터 시뮬레이션 (Fallback)
 const simulateAIData = async () => {
-  // 1. 랜덤 데이터 생성
   const emg = Math.floor(Math.random() * 40) + 30;
   const acc = Math.floor(Math.random() * 20) + 80;
 
-  // 상태 업데이트
+  leftEMG.value = emg + Math.floor(Math.random() * 10 - 5);
+  rightEMG.value = emg + Math.floor(Math.random() * 10 - 5);
+
   updateChartData(emg, acc);
 
-  // 횟수 카운팅 시뮬레이션
   if (Math.random() > 0.95 && repCount.value < targetReps.value) {
     repCount.value++;
-    // 백엔드 전송 시뮬레이션은 생략 (실제 데이터 모드가 아니므로)
   }
 };
 
 // 나가기 처리 (Cleanup & Navigation)
 const handleExit = async () => {
-  // 1. 리소스 정리 (웹캠, 타이머, 소켓)
+  // AI 추론 종료
+  if (useRealData.value && userId.value) {
+    await stopAIInference();
+  }
+
   if (stream.value) {
     stream.value.getTracks().forEach((track) => track.stop());
     stream.value = null;
@@ -367,35 +582,42 @@ const handleExit = async () => {
   if (intervalId.value) clearInterval(intervalId.value);
   if (timerInterval.value) clearInterval(timerInterval.value);
   if (socket.value) {
-      socket.value.onclose = null; // 재연결 방지
-      socket.value.close();
+    socket.value.onclose = null;
+    socket.value.close();
   }
 
-  // 2. 세션 종료 요청
   if (sessionId.value && userId.value) {
     try {
-      await axios.post(`${API_BASE_URL}/api/v1/realtime/session/end`, {
+      await axios.post(`${API_BASE_URL}/realtime/session/end`, {
         user_id: userId.value,
         session_id: sessionId.value,
       });
     } catch (e) {
-        console.error("Session end error:", e);
+      console.error("Session end error:", e);
     }
   }
 
-  // 3. 로비로 이동
-  window.location.href = "/lobby";
+  router.push("/lobby");
 };
 
 onMounted(async () => {
+  initExerciseType();
   userId.value = await getUserId();
-  await startWebcam();
   await startSession();
 
+  // AI 모드: 웹캠은 AI가 사용, 프론트는 AI 프레임만 수신
+  // 폴백 모드: 로컬 웹캠 사용
   if (useRealData.value) {
-      connectWebSocket();
+    console.log("[Mount] Starting AI mode - camera handled by AI process");
+    connectWebSocket();
+    // WebSocket 연결 후 AI 시작 (순서 중요!)
+    setTimeout(async () => {
+      await startAIInference();
+    }, 500);
   } else {
-      intervalId.value = setInterval(simulateAIData, 1000);
+    console.log("[Mount] Starting fallback mode - local webcam");
+    await startWebcam();
+    intervalId.value = setInterval(simulateAIData, 500);
   }
 
   timerInterval.value = setInterval(() => {
@@ -404,13 +626,18 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  // AI 추론 종료 (비동기지만 cleanup이므로 await 없이 호출)
+  if (useRealData.value && userId.value) {
+    stopAIInference();
+  }
+
   if (stream.value) {
     stream.value.getTracks().forEach((track) => track.stop());
   }
   if (intervalId.value) clearInterval(intervalId.value);
   if (timerInterval.value) clearInterval(timerInterval.value);
   if (socket.value) {
-      socket.value.close();
+    socket.value.close();
   }
 });
 </script>
@@ -429,7 +656,18 @@ onUnmounted(() => {
   color: #fff;
 }
 
-/* Webcam Background */
+/* AI 처리 영상 Canvas */
+.ai-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  background-color: #000;
+}
+
+/* Webcam Background (폴백용) */
 .webcam-feed {
   position: absolute;
   top: 0;
@@ -438,7 +676,54 @@ onUnmounted(() => {
   height: 100%;
   object-fit: cover;
   z-index: 0;
-  transform: scaleX(-1); /* Mirror effect */
+  transform: scaleX(-1);
+}
+
+/* Hidden 클래스 */
+.hidden {
+  display: none !important;
+}
+
+/* AI 로딩 상태 */
+.ai-loading {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+}
+
+.loading-spinner {
+  width: 60px;
+  height: 60px;
+  border: 4px solid rgba(255, 255, 255, 0.1);
+  border-top-color: #a5b4fc;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.loading-text {
+  margin-top: 20px;
+  font-family: "Orbitron", sans-serif;
+  font-size: 1.2rem;
+  color: #fff;
+  letter-spacing: 2px;
+}
+
+.loading-sub {
+  margin-top: 8px;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.5);
 }
 
 .overlay-dim {
@@ -463,10 +748,32 @@ onUnmounted(() => {
   width: 100%;
   z-index: 100;
   display: flex;
-  justify-content: flex-end; /* right-align exit/timer */
+  justify-content: space-between;
   align-items: center;
   padding: 20px 30px;
   gap: 20px;
+}
+
+.exercise-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  padding: 8px 16px;
+  backdrop-filter: blur(10px);
+}
+
+.badge-icon {
+  font-size: 1.2rem;
+}
+
+.badge-text {
+  font-family: "Orbitron", sans-serif;
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: 1px;
 }
 
 .timer {
@@ -484,33 +791,26 @@ onUnmounted(() => {
   font-weight: 600;
   cursor: pointer;
   transition: 0.2s;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  line-height: 1;
 }
 .btn-close:hover {
   background: rgba(255, 255, 255, 0.2);
 }
 
-/* Bottom Status Panel (Unified) */
+/* Bottom Status Panel */
 .bottom-status-panel {
   position: absolute;
   bottom: 30px;
-  left: 30px; /* Moved to Left */
-  transform: none; /* Removed Center Transform */
+  left: 30px;
   width: auto;
   min-width: 450px;
-  max-width: 55vw; /* Prevent overlap with right panel */
+  max-width: 55vw;
   z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: flex-start; /* Align content leftish or center */
-  gap: 30px; /* Add gap between sections */
-  padding: 12px 30px; /* Reduced vertical padding */
+  gap: 30px;
+  padding: 12px 30px;
 }
 
-/* Counter Section */
 .counter-section {
   display: flex;
   flex-direction: column;
@@ -525,10 +825,10 @@ onUnmounted(() => {
 }
 .counter-value {
   font-family: "Orbitron", sans-serif;
-  font-size: 2.2rem; /* Reduced for slimness */
+  font-size: 2.2rem;
   font-weight: 900;
   line-height: 1;
-  margin: 2px 0; /* Tighten margin */
+  margin: 2px 0;
   background: linear-gradient(135deg, #fff 30%, #a5b4fc 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -545,21 +845,16 @@ onUnmounted(() => {
   color: #a5b4fc;
 }
 
-/* Divider */
 .panel-divider {
   width: 1px;
-  height: 45px; /* Reduced height */
+  height: 45px;
   background: rgba(255, 255, 255, 0.2);
 }
 
-/* Feedback Section */
 .feedback-section {
   flex: 1;
-  text-align: left; /* Align text left for subtitle feel */
+  text-align: left;
   padding: 0 10px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
 }
 .feedback-label {
   font-size: 0.7rem;
@@ -570,23 +865,22 @@ onUnmounted(() => {
 .feedback-text {
   font-size: 1.2rem;
   font-weight: 600;
-  word-break: keep-all;
   line-height: 1.2;
 }
 .text-warn {
   color: #ffcc00;
 }
 
-/* Right Panel Components */
+/* Right Panel */
 .right-panel {
   position: absolute;
-  right: 30px; /* Give some margin */
+  right: 30px;
   top: 55%;
   transform: translateY(-50%);
-  width: 38%; /* Increased width */
+  width: 38%;
   min-width: 350px;
-  max-width: 600px; /* Increased max-width */
-  height: 85%; /* Increased Height */
+  max-width: 550px;
+  height: 85%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -595,10 +889,10 @@ onUnmounted(() => {
 }
 
 .glass-panel {
-  background: rgba(20, 20, 30, 0.75);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 0.5px solid rgba(255, 255, 255, 0.15); /* Thinner border */
+  background: rgba(20, 20, 30, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 0.5px solid rgba(255, 255, 255, 0.15);
   border-radius: 16px;
   padding: 15px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
@@ -609,14 +903,16 @@ onUnmounted(() => {
   font-size: 0.8rem;
   color: rgba(255, 255, 255, 0.6);
   margin-bottom: 8px;
-  border-bottom: 0.5px solid rgba(255, 255, 255, 0.1); /* Thinner border */
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.1);
   padding-bottom: 6px;
 }
 
+/* Reference Box */
 .reference-box {
-  flex: 1.2; /* Reduced flex to reduce vertical height relative to charts */
+  flex: 1;
   display: flex;
   flex-direction: column;
+  max-height: 45%;
 }
 .reference-content {
   flex: 1;
@@ -625,7 +921,7 @@ onUnmounted(() => {
   overflow: hidden;
   display: flex;
   justify-content: center;
-  align-items: flex-end; /* Align bottom to minimize gap with label */
+  align-items: flex-end;
   position: relative;
 }
 .model-display {
@@ -642,8 +938,7 @@ onUnmounted(() => {
   height: 100%;
   max-height: 100%;
   object-fit: contain;
-  padding: 0;
-  transform: scale(1.6) translateY(20px); /* Zoom in more and push down */
+  transform: scale(1.5) translateY(15px);
   transform-origin: center bottom;
 }
 .pose-label {
@@ -659,9 +954,156 @@ onUnmounted(() => {
   background: linear-gradient(to top, rgba(0, 0, 0, 0.8), transparent);
   z-index: 5;
 }
+.model-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+}
+.model-icon {
+  font-size: 4rem;
+}
+
+/* Chart Box with Bar Graphs */
+.chart-box {
+  flex: 1.2;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Bar Graph Container */
+.bar-graph-container {
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+  padding: 10px 20px;
+  margin-bottom: 10px;
+}
+
+.bar-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 80px;
+}
+
+.bar-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.label-icon {
+  font-size: 1.5rem;
+  margin-bottom: 2px;
+}
+
+.label-text {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+  text-align: center;
+}
+
+.bar-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.bar-track {
+  width: 50px;
+  height: 120px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 25px;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.bar-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  border-radius: 25px;
+  transition: height 0.3s ease-out;
+}
+
+.bar-emg {
+  background: linear-gradient(to top, #ff6384, #ff9f40);
+  box-shadow: 0 0 20px rgba(255, 99, 132, 0.5);
+}
+
+.bar-acc {
+  background: linear-gradient(to top, #4bc0c0, #36a2eb);
+  box-shadow: 0 0 20px rgba(75, 192, 192, 0.5);
+}
+
+.bar-value {
+  margin-top: 8px;
+  font-family: "Orbitron", sans-serif;
+  font-size: 1.1rem;
+  font-weight: 900;
+  color: #fff;
+}
+
+.text-mint {
+  color: #4bc0c0;
+}
+
+/* Chart Container */
+.chart-container {
+  flex: 1;
+  min-height: 80px;
+  max-height: 100px;
+}
+
+/* Metrics Summary */
+.metrics-summary {
+  display: flex;
+  justify-content: center;
+  gap: 30px;
+  padding-top: 10px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.1);
+  margin-top: 10px;
+}
+
+.metric-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.metric-item .label {
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.5);
+  font-weight: 600;
+}
 
 .metric-item .value {
   font-family: "Orbitron", sans-serif;
-  font-size: 1.1rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+/* Responsive */
+@media (max-width: 1100px) {
+  .right-panel {
+    width: 45%;
+  }
+}
+
+@media (max-width: 768px) {
+  .right-panel {
+    display: none;
+  }
+  .bottom-status-panel {
+    max-width: 90vw;
+  }
 }
 </style>
