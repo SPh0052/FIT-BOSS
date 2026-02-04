@@ -34,6 +34,7 @@ router = APIRouter(tags=["Realtime Exercise"])
 class SessionStartReq(BaseModel):
     user_id: int
     sports_id: int
+    log_id: int
     boss_id: Optional[int] = None
 
 
@@ -138,9 +139,13 @@ async def start_exercise_session(req: SessionStartReq):
 
     - 게임 시작 시 호출 (Unity가 game/start 후 log_id를 받아서 호출)
     - session_id = log_id (문자열 변환)
+    - 만약 log_id가 없으면 UUID 생성 (General Mode 등)
     """
-    # [수정] UUID 대신 GameLog ID를 세션 ID로 사용
-    session_id = str(req.log_id)
+    # [수정] UUID 대신 GameLog ID를 세션 ID로 사용 (없으면 UUID)
+    if req.log_id:
+        session_id = str(req.log_id)
+    else:
+        session_id = str(uuid.uuid4())
 
     success = await realtime_service.start_session(
         user_id=req.user_id,
