@@ -90,5 +90,9 @@ class ProfileRes(ProfileUpdateReq):
     # 최근 측정일 (HealthLog 기준)
     recorded_at: Optional[datetime] = None
 
+    # [추가] 로비 표시용 누적 데이터
+    total_calories: float = 0.0
+    total_play_time: int = 0
+
     class Config:
         from_attributes = True # ORM 객체를 Pydantic으로 변환 허용

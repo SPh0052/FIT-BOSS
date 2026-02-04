@@ -1,10 +1,10 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, func
 import datetime
 
 # [모델 Import] 프로젝트 구조에 맞춰 수정
-from db.models import User
-from db.models import BodyLog  # HealthLog 대신 BodyLog 사용
+from db.models import User, GameLog, HealthLog, Sport, Boss  # Boss 추가됨
+from db.models import BodyLog
 from schemas.account_schemas import ProfileUpdateReq
 
 
@@ -139,7 +139,59 @@ def get_user_profile(db: Session, user_id: int):
     )
     latest_log = db.execute(stmt).scalars().first()
 
-    # 3. 반환 객체 구성
+    # 3. [추가] 통계 계산 (총 칼로리 & 총 플레이 시간)
+    
+    # (1) 총 플레이 시간: GameLog 전체 합산 (JOIN 불필요)
+    time_stmt = (
+        select(func.sum(GameLog.play_time))
+        .where(GameLog.user_id == user_id)
+    )
+    total_play_time_result = db.execute(time_stmt).scalar()
+    total_play_time = total_play_time_result if total_play_time_result else 0
+
+    # (2) 총 칼로리: Boss -> Sport 정보를 통해 계산 (HealthLog 없어도 가능)
+    # JOIN 순서: GameLog -> Boss -> Sport
+    cal_stmt = (
+        select(GameLog, Boss, Sport)
+        .join(Boss, GameLog.boss_id == Boss.boss_id)
+        .join(Sport, Boss.sports_id == Sport.sports_id)
+        .where(GameLog.user_id == user_id)
+    )
+    results = db.execute(cal_stmt).all()
+
+    total_calories = 0.0
+    user_weight = user.weight if user.weight and user.weight > 0 else 70.0 # 기본 위게 70kg
+    MET_VALUES = {
+        "Dumbbell Curl": 4.0,  # 덤벨 컬
+        "Squat": 5.5,          # 스쿼트
+    }
+    DEFAULT_MET = 3.5
+
+    # HealthLog와 Sport 정보가 있는 로그만 조회하여 칼로리 계산
+    logs_stmt = (
+        select(GameLog, HealthLog, Sport)
+        .join(HealthLog, GameLog.health_log_id == HealthLog.health_log_id)
+        .join(Sport, HealthLog.sports_id == Sport.sports_id)
+    )
+    for row in results:
+        game_log: GameLog = row[0]   # type: ignore
+        # boss: Boss = row[1]        # type: ignore (필요 시 사용)
+        sport: Sport = row[2]        # type: ignore
+
+        # 해당 판의 플레이 시간
+        play_time = game_log.play_time if game_log.play_time else 0
+        
+        # 칼로리 계산
+        met = DEFAULT_MET
+        if sport.name in MET_VALUES:
+            met = MET_VALUES[sport.name]
+        
+        # 공식: MET * kg * hour
+        hours = play_time / 3600.0
+        burned = met * user_weight * hours
+        total_calories += burned
+
+    # 4. 반환 객체 구성
     return {
         # --- User 테이블 정보 ---
         "user_id": user.user_id,
@@ -161,4 +213,8 @@ def get_user_profile(db: Session, user_id: int):
         "exercise_goal": user.exercise_goal,
         "exercise_goal_time": user.exercise_goal_time,
         "recorded_at": latest_log.recorded_at if latest_log else None,
+        
+        # [추가] 로비 통계 (동적 계산)
+        "total_calories": round(total_calories, 1),
+        "total_play_time": total_play_time
     }
