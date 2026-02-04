@@ -34,6 +34,7 @@ router = APIRouter(tags=["Realtime Exercise"])
 class SessionStartReq(BaseModel):
     user_id: int
     sports_id: int
+    log_id: int
     boss_id: Optional[int] = None
     log_id: Optional[int] = None  # 게임 시작 시 받은 GameLog ID
 
