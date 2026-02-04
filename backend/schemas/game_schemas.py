@@ -41,8 +41,6 @@ class GameStartRes(BaseModel):
 class GameStatsDTO(BaseModel):
     score: int
     total_damage: int
-    avg_accuracy: float
-    avg_emg_value: int  # DB모델이 Int로 변경되었으므로 Int 유지
 
 # [Sub-Schema] 운동 통계 (유니티 ExerciseStats와 매칭)
 class ExerciseStatsDTO(BaseModel):

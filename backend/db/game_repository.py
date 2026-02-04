@@ -68,8 +68,6 @@ class GameRepository:
         if hasattr(req_data, "game_stats"):
             game_log.score = req_data.game_stats.score
             game_log.total_damage = req_data.game_stats.total_damage
-            game_log.avg_accuracy = req_data.game_stats.avg_accuracy
-            game_log.avg_emg_value = req_data.game_stats.avg_emg_value
         
         # ExerciseStats
         if hasattr(req_data, "exercise_stats"):

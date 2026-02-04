@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     # ----------------------------------------------------------------
     GMS_KEY: Optional[str] = None  # GMS Gemini API 키
 
+    # ----------------------------------------------------------------
+    # 5. Redis 설정 (실시간 데이터 및 큐)
+    # ----------------------------------------------------------------
+    REDIS_HOST: str = "localhost"  # Docker 배포 시 'redis'로 변경 가능
+    REDIS_PORT: int = 6379
+    REDIS_DB: int = 0
+
     class Config:
         """
         [Pydantic 설정 내부 클래스]

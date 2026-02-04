@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     # 4. GMS Gemini API
     GMS_KEY: Optional[str] = None
 
+    # 5. Redis 설정 (실시간 데이터 및 큐)
+    REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = 6379
+    REDIS_DB: int = 0
+
     class Config:
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         env_file = os.path.join(base_dir, ".env")

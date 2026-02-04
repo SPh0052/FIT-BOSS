@@ -54,14 +54,16 @@ async def websocket_sensor_endpoint(websocket: WebSocket):
             try:
                 data_json = json.loads(raw_data)
                 
-                # ★ 나중에 AI 모델 연동할 때 이 함수 안에서 처리하면 됩니다.
+                # ★ AI 모델 연동 포인트
+                # 여기서 AI 모델로 데이터를 전송하거나, Redis Pub/Sub을 통해 AI 서비스가 구독하게 합니다.
                 # await sensor_service.save_and_train_model(data_json)
+                pass
                 
             except json.JSONDecodeError:
                 print(f"[WS Error] JSON 파싱 실패: {raw_data}")
 
-            # (주의: await websocket.send_json(...) 은 삭제하거나 주석 처리)
-            # 이유: ESP32는 자신이 보낸 데이터를 다시 받을 필요가 없기 때문입니다.
+            # (참고) ESP32는 자신이 보낸 데이터를 다시 받을 필요가 없으므로 echo는 생략 가능
+
 
     except WebSocketDisconnect:
         print("[WS DEBUG] Client Disconnected")

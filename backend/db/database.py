@@ -50,9 +50,9 @@ def get_db():
 # ----------------------------------------------------------------
 # 비동기 처리를 위해 redis.asyncio를 사용합니다.
 redis_client = redis.Redis(
-    host="localhost",          # 주의: Docker Compose 간 통신 시 서비스명(예: 'redis')으로 변경 필요할 수 있음
-    port=6379,
-    db=0,                      # 기본 데이터베이스(0번) 사용
+    host=settings.REDIS_HOST,  # 환경변수에서 로드 (기본값: localhost)
+    port=settings.REDIS_PORT,
+    db=settings.REDIS_DB,
     decode_responses=True,     # True 설정 시, 데이터를 bytes가 아닌 str(문자열)로 반환합니다.
 )
 
