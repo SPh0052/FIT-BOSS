@@ -1,14 +1,17 @@
 <template>
   <div class="lobby-wrap">
-    <!-- Background -->
     <div class="floating-particles">
-      <span v-for="n in 14" :key="n" class="particle" :style="getParticleStyle(n)"></span>
+      <span
+        v-for="n in 14"
+        :key="n"
+        class="particle"
+        :style="getParticleStyle(n)"
+      ></span>
     </div>
     <div class="bright-background">
       <div class="mesh-gradient"></div>
     </div>
 
-    <!-- Top Nav -->
     <header class="topbar">
       <div class="brand">
         <img :src="brandLogo" alt="FIT-BOSS" class="brand-logo" />
@@ -25,9 +28,7 @@
       </div>
     </header>
 
-    <!-- Main -->
     <main class="content">
-      <!-- Hero -->
       <section class="hero glass">
         <div class="hero-left">
           <div class="system-status">
@@ -36,7 +37,9 @@
           </div>
 
           <h1 class="hero-title">
-            <span class="shimmer" data-text="READY TO PLAY?">READY TO PLAY?</span>
+            <span class="shimmer" data-text="READY TO PLAY?"
+              >READY TO PLAY?</span
+            >
           </h1>
 
           <p class="hero-sub">
@@ -68,81 +71,84 @@
           </div>
 
           <div class="hero-actions">
-            <button class="btn-primary" @click="router.push('/muscle-sync')">
+            <button
+              class="btn-primary w-100"
+              @click="router.push('/muscle-sync')"
+            >
               <span class="btn-ico">🧠</span>
-              <span>Muscle Sync</span>
-            </button>
-            <button class="btn-secondary" @click="router.push('/mypage')">
-              <span class="btn-ico">📊</span>
-              <span>My Log / Status</span>
+              <span>Muscle Sync (신호 동기화)</span>
             </button>
           </div>
         </div>
       </section>
 
-      <!-- Mode Cards -->
       <section class="grid">
-        <!-- Game Mode (기존 Boss Raid) -->
         <article class="mode-card glass card-danger" @click="startGame">
           <div class="card-head">
             <span class="badge badge-danger">GAME MODE</span>
             <span class="card-icon">
-              <span v-if="isLoading" class="spinner" aria-label="loading"></span>
+              <span
+                v-if="isLoading"
+                class="spinner"
+                aria-label="loading"
+              ></span>
               <span v-else>⚔️</span>
             </span>
           </div>
           <h2 class="card-title">게임모드</h2>
           <p class="card-desc">
-            {{ isLoading ? '게임 실행 준비 중...' : '클릭하여 게임 시작 (PC 클라이언트)' }}
+            {{
+              isLoading
+                ? "게임 실행 준비 중..."
+                : "클릭하여 게임 시작 (PC 클라이언트)"
+            }}
           </p>
-          <div class="card-foot">
-            <span class="pill">fitboss://start</span>
+
+          <div class="card-foot mt-3">
+            <button class="btn-download-sm" @click.stop="downloadLauncher">
+              📥 런처 다운로드 (미설치 시)
+            </button>
             <span class="arrow">→</span>
           </div>
         </article>
 
-        <!-- Personal Fitness Mode (더미) -->
-        <article class="mode-card glass card-mint" @click="startPersonalFitness">
+        <article
+          class="mode-card glass card-mint"
+          @click="startPersonalFitness"
+        >
           <div class="card-head">
             <span class="badge badge-mint">SOLO TRAINING</span>
             <span class="card-icon">🏋️</span>
           </div>
           <h2 class="card-title">개인 피트니스 모드</h2>
-          <p class="card-desc">
-            혼자 운동 루틴을 수행하고 기록을 쌓아보세요. (더미 버튼)
-          </p>
-          <div class="card-foot">
+          <p class="card-desc">혼자 운동 루틴을 수행하고 기록을 쌓아보세요.</p>
+          <!-- <div class="card-foot">
             <span class="pill">Coming soon</span>
             <span class="arrow">→</span>
-          </div>
+          </div> -->
         </article>
 
-        <!-- Ranking -->
-        <article class="mode-card glass card-gold" @click="router.push('/rank')">
+        <article
+          class="mode-card glass card-gold"
+          @click="router.push('/rank')"
+        >
           <div class="card-head">
             <span class="badge badge-gold">RANKING</span>
             <span class="card-icon">🏆</span>
           </div>
           <h2 class="card-title">Ranking</h2>
           <p class="card-desc">전체 랭킹을 확인하고 상위권에 도전해 보세요.</p>
-          <div class="card-foot">
-            <span class="pill">Leaderboard</span>
-            <span class="arrow">→</span>
-          </div>
         </article>
 
-        <!-- My Log -->
         <article class="mode-card glass card-green" @click="goToMyPage">
           <div class="card-head">
             <span class="badge badge-green">MY PAGE</span>
             <span class="card-icon">📈</span>
           </div>
           <h2 class="card-title">My Log / Status</h2>
-          <p class="card-desc">내 기록 및 상태를 확인하고 변화 추이를 살펴보세요.</p>
-          <div class="card-foot">
-            <span class="pill">Profile & Logs</span>
-            <span class="arrow">→</span>
-          </div>
+          <p class="card-desc">
+            내 기록 및 상태를 확인하고 변화 추이를 살펴보세요.
+          </p>
         </article>
       </section>
 
@@ -155,23 +161,23 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
-import axios from 'axios';
-import brandLogo from '/src/assets/fit-boss-logo.png';
-import Swal from 'sweetalert2';
+import { ref, onMounted } from "vue";
+import { useRouter } from "vue-router";
+import axios from "axios";
+import brandLogo from "/src/assets/fit-boss-logo.png";
+import Swal from "sweetalert2";
 
 const router = useRouter();
 
-const userName = ref('Player');
+const userName = ref("Player");
 const myUserId = ref(null);
 const isLoading = ref(false);
 
-// 로컬/배포
+// 로컬/배포 환경변수
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 // 타이핑 텍스트
-const typingText = ref('');
+const typingText = ref("");
 const fullText = "SYSTEM READY! WELCOME BACK, CHALLENGER!";
 let i = 0;
 
@@ -193,129 +199,123 @@ const getParticleStyle = () => {
     height: `${size}px`,
     animationDelay: `${Math.random() * 5}s`,
     animationDuration: `${Math.random() * 10 + 10}s`,
-    opacity: Math.random() * 0.5 + 0.15
+    opacity: Math.random() * 0.5 + 0.15,
   };
 };
 
-// 로그아웃
+// 로그아웃 처리
 const handleLogout = () => {
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('refreshToken');
-  router.replace('/');
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("refreshToken");
+  router.replace("/");
 };
 
-// 게임 시작 (API 호출 -> 성공 시 딥링크 실행)
+// [수정됨] 게임 시작 (자동 감지 로직 제거)
 const startGame = async () => {
-  console.log('%c[GameStart] 함수 시작', 'color: lime; font-weight: bold;');
+  console.log("%c[GameStart] 함수 시작", "color: lime; font-weight: bold;");
 
   if (isLoading.value) return;
   isLoading.value = true;
 
-  const token = localStorage.getItem('accessToken');
+  // 1. 토큰 확인
+  const token = localStorage.getItem("accessToken");
   if (!token) {
-    Swal.fire({ icon: 'warning', title: '로그인 필요', text: '로그인 후 이용해주세요!' });
+    Swal.fire({
+      icon: "warning",
+      title: "로그인 필요",
+      text: "로그인 후 이용해주세요!",
+    });
+    handleLogout(); // 세션 없음 -> 홈으로
+    return;
+  }
+
+  // 2. 유저 ID 확인
+  if (!myUserId.value) {
+    Swal.fire({
+      icon: "error",
+      title: "오류",
+      text: "유저 정보를 불러오는 중입니다. 잠시 후 다시 시도해주세요.",
+    });
     isLoading.value = false;
     return;
   }
 
-  // ⚠️ 만약 onMounted에서 프로필 로딩이 실패해서 myUserId가 없을 경우를 대비
-  if (!myUserId.value) {
-    console.warn('[GameStart] 유저 ID가 아직 로드되지 않았습니다.');
-    // 필요하다면 여기서 다시 프로필 조회 로직을 수행하거나 에러 처리
-  }
-
   try {
-    console.log('[GameStart] API 요청 시도: POST /api/v1/game/start');
-    
-    // ✅ [수정됨] user_id를 동적으로 추가
-    const requestBody = { 
-      boss_id: 1,       // 선택된 보스 ID
-      sports_id: 1,     // 선택된 운동 ID
-      user_id: myUserId.value  // ✨ 현재 접속중인 사용자의 PK 값
-    };
+    // 3. 딥링크 생성
+    const deepLink = `fitboss://start?token=${token}&userId=${myUserId.value}`;
+    console.log(`[DeepLink] 실행 시도: ${deepLink}`);
 
-    console.log('[GameStart] 요청 바디:', requestBody);
+    // 4. PC 프로그램 실행 (설치되어 있다면 실행됨)
+    window.location.href = deepLink;
 
-    await axios.post(`${API_BASE_URL}/game/start`, 
-      requestBody, 
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-
-    console.log('[GameStart] API 요청 성공 (200 OK). 게임 클라이언트 실행 시도...');
-
-    // 2️⃣ [STEP 2] 게임 클라이언트(Deep Link) 실행
-    const scheme = `fitboss://start?token=${token}`;
-    window.location.href = scheme;
-
-    // 3️⃣ [STEP 3] 설치 확인/실행 감지 타이머
+    // 실행 시도 후 로딩 상태 해제 (자동 감지 로직 제거됨)
     setTimeout(() => {
-      if (!document.hidden) {
-        const move = confirm("게임이 반응하지 않나요?\n설치 페이지로 이동하시겠습니까?");
-        if (move) router.push('/download');
-      }
       isLoading.value = false;
-    }, 5000);
-
+    }, 1000);
   } catch (error) {
-    console.error('[GameStart] API 호출 또는 실행 중 오류:', error);
-    
-    let errorMsg = '서버와 통신 중 문제가 발생했습니다.';
-    if (error.response) {
-        if (error.response.status === 422) {
-            console.error('데이터 형식 오류:', error.response.data);
-            errorMsg = '필수 데이터(ID 등)가 누락되거나 형식이 잘못되었습니다.';
-        } else if (error.response.data && error.response.data.detail) {
-            errorMsg = error.response.data.detail;
-        }
-    }
-
-    Swal.fire({
-      icon: 'error',
-      title: '게임 시작 실패',
-      text: errorMsg
-    });
+    console.error("[GameStart] 실행 중 오류:", error);
     isLoading.value = false;
   }
 };
-// 더미: 개인 피트니스 모드
+
+// [추가됨] 런처 다운로드 함수
+const downloadLauncher = () => {
+  // 실제 파일 경로로 수정 필요
+  window.location.href = "https://i14e102.p.ssafy.io/download/FitBoss.exe";
+};
+
+// 개인 피트니스 모드 시작
 const startPersonalFitness = () => {
-  alert("개인 피트니스 모드는 현재 더미 버튼입니다. (추후 연결 예정)");
+  router.push("/general-mode");
 };
 
-// 마이페이지
+// 마이페이지 이동
 const goToMyPage = () => {
-  router.push('/mypage');
+  router.push("/mypage");
 };
 
-// 초기 유저 정보 로드
+// 초기 로드 및 세션 체크
 onMounted(async () => {
   typeWriter();
 
-  const token = localStorage.getItem('accessToken');
+  const token = localStorage.getItem("accessToken");
   if (!token) {
     await Swal.fire({
-      icon: 'warning',
-      title: '로그인 필요',
-      text: '로그인 후 이용해주세요!'
+      icon: "warning",
+      title: "로그인 필요",
+      text: "로그인 후 이용해주세요!",
     });
-    router.replace('/');
+    router.replace("/");
     return;
   }
 
   try {
+    // 프로필 요청으로 토큰 유효성 검사
     const res = await axios.get(`${API_BASE_URL}/users/me/profile`, {
-      headers: { Authorization: `Bearer ${token}` }
+      headers: { Authorization: `Bearer ${token}` },
     });
-    userName.value = res.data.user_name || 'Player';
+    userName.value = res.data.user_name || "Player";
     myUserId.value = res.data.user_id;
   } catch (e) {
     console.error("유저 정보 로드 실패", e);
+
+    // [수정됨] 401 Unauthorized (세션 만료) 발생 시 강제 로그아웃
+    if (e.response && e.response.status === 401) {
+      await Swal.fire({
+        icon: "warning",
+        title: "세션 만료",
+        text: "로그인 시간이 만료되었습니다. 다시 로그인해주세요.",
+        timer: 3000,
+        showConfirmButton: false,
+      });
+      handleLogout(); // 로그아웃 및 홈으로 이동
+    }
   }
 });
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Pretendard:wght@300;400;600;700;800&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Pretendard:wght@300;400;600;700;800&display=swap");
 
 :global(:root) {
   --primary-color: #6a11cb;
@@ -332,7 +332,7 @@ onMounted(async () => {
   width: 100%;
   position: relative;
   overflow-x: hidden;
-  font-family: 'Pretendard', sans-serif;
+  font-family: "Pretendard", sans-serif;
   color: var(--text-color-dark);
 }
 
@@ -368,7 +368,6 @@ onMounted(async () => {
   0% {
     background-position: 0% 0%;
   }
-
   100% {
     background-position: 100% 100%;
   }
@@ -393,7 +392,6 @@ onMounted(async () => {
   from {
     transform: translateY(0) rotate(0deg);
   }
-
   to {
     transform: translateY(-110vh) rotate(360deg);
   }
@@ -416,23 +414,18 @@ onMounted(async () => {
 
 .brand {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 20px;
   cursor: pointer;
   user-select: none;
 }
 
-.brand-icon {
-  font-size: 1.4rem;
-}
-
-.brand-text {
-  font-family: 'Orbitron', sans-serif;
-  font-weight: 900;
-  letter-spacing: 1px;
-  font-size: 1.2rem;
-  color: #ffffff;
-  text-shadow: 0 2px 10px rgba(106, 17, 203, 0.35);
+.brand-logo {
+  height: 50px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 10px rgba(106, 17, 203, 0.35));
 }
 
 .topbar-right {
@@ -458,7 +451,6 @@ onMounted(async () => {
 .user-name {
   font-weight: 900;
 }
-
 .user-suffix {
   opacity: 0.8;
   font-weight: 700;
@@ -511,7 +503,7 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-family: 'Orbitron', sans-serif;
+  font-family: "Orbitron", sans-serif;
   font-weight: 800;
   padding: 8px 16px;
   border-radius: 999px;
@@ -533,7 +525,7 @@ onMounted(async () => {
 
 .hero-title {
   margin: 14px 0 6px;
-  font-family: 'Orbitron', sans-serif;
+  font-family: "Orbitron", sans-serif;
   font-size: 2.6rem;
   line-height: 1.08;
   color: #fff;
@@ -551,10 +543,12 @@ onMounted(async () => {
   content: attr(data-text);
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg,
-      transparent 0%,
-      rgba(255, 255, 255, 0.85) 50%,
-      transparent 100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.85) 50%,
+    transparent 100%
+  );
   background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
@@ -591,7 +585,7 @@ onMounted(async () => {
 
 .meta-card small {
   display: block;
-  font-family: 'Orbitron', sans-serif;
+  font-family: "Orbitron", sans-serif;
   letter-spacing: 1px;
   opacity: 0.7;
   font-weight: 800;
@@ -632,7 +626,7 @@ onMounted(async () => {
 }
 
 .tip-title {
-  font-family: 'Orbitron', sans-serif;
+  font-family: "Orbitron", sans-serif;
   font-weight: 900;
   letter-spacing: 0.5px;
 }
@@ -645,13 +639,12 @@ onMounted(async () => {
 }
 
 .hero-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  /* [수정] 단일 버튼 중앙 정렬 */
+  display: flex;
+  justify-content: center;
 }
 
-.btn-primary,
-.btn-secondary {
+.btn-primary {
   border-radius: 18px;
   padding: 12px 12px;
   border: 2px solid rgba(255, 255, 255, 0.35);
@@ -662,20 +655,16 @@ onMounted(async () => {
   justify-content: center;
   gap: 10px;
   transition: 0.25s ease;
-}
-
-.btn-primary {
-  background: linear-gradient(45deg, var(--secondary-color), var(--primary-color));
+  background: linear-gradient(
+    45deg,
+    var(--secondary-color),
+    var(--primary-color)
+  );
   color: #fff;
+  width: 100%; /* 버튼 꽉 차게 */
 }
 
-.btn-secondary {
-  background: rgba(255, 255, 255, 0.28);
-  color: #1b1b2e;
-}
-
-.btn-primary:hover,
-.btn-secondary:hover {
+.btn-primary:hover {
   transform: translateY(-2px) scale(1.01);
 }
 
@@ -720,7 +709,7 @@ onMounted(async () => {
 
 .card-title {
   margin: 0;
-  font-family: 'Orbitron', sans-serif;
+  font-family: "Orbitron", sans-serif;
   font-weight: 900;
   letter-spacing: 0.5px;
   font-size: 1.5rem;
@@ -742,8 +731,26 @@ onMounted(async () => {
   opacity: 0.9;
 }
 
+/* [추가] 다운로드 버튼 스타일 */
+.btn-download-sm {
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid #fff;
+  padding: 6px 12px;
+  border-radius: 99px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 0.2s;
+  color: #1b1b2e;
+}
+
+.btn-download-sm:hover {
+  background: #fff;
+  transform: translateY(-2px);
+}
+
 .pill {
-  font-family: 'Orbitron', sans-serif;
+  font-family: "Orbitron", sans-serif;
   font-size: 0.78rem;
   letter-spacing: 0.8px;
   padding: 6px 10px;
@@ -761,7 +768,7 @@ onMounted(async () => {
 
 /* Badges */
 .badge {
-  font-family: 'Orbitron', sans-serif;
+  font-family: "Orbitron", sans-serif;
   font-weight: 900;
   letter-spacing: 1px;
   font-size: 0.75rem;
@@ -774,16 +781,13 @@ onMounted(async () => {
 .badge-danger {
   background: linear-gradient(45deg, #ff416c, #ff4b2b);
 }
-
 .badge-mint {
   background: linear-gradient(45deg, #00b09b, #96c93d);
 }
-
 .badge-gold {
   background: linear-gradient(45deg, #f7971e, #ffd200);
   color: #1b1b2e;
 }
-
 .badge-green {
   background: linear-gradient(45deg, #4facfe, #00f2fe);
   color: #1b1b2e;
@@ -793,7 +797,7 @@ onMounted(async () => {
 .card-mint::before,
 .card-gold::before,
 .card-green::before {
-  content: '';
+  content: "";
   position: absolute;
   inset: -40%;
   opacity: 0.25;
@@ -804,17 +808,18 @@ onMounted(async () => {
 .card-danger::before {
   background: radial-gradient(circle, rgba(255, 65, 108, 0.8), transparent 60%);
 }
-
 .card-mint::before {
   background: radial-gradient(circle, rgba(0, 176, 155, 0.75), transparent 60%);
 }
-
 .card-gold::before {
   background: radial-gradient(circle, rgba(255, 210, 0, 0.65), transparent 60%);
 }
-
 .card-green::before {
-  background: radial-gradient(circle, rgba(79, 172, 254, 0.75), transparent 60%);
+  background: radial-gradient(
+    circle,
+    rgba(79, 172, 254, 0.75),
+    transparent 60%
+  );
 }
 
 /* Spinner */
@@ -843,7 +848,7 @@ onMounted(async () => {
   justify-content: center;
   padding: 10px 0 0;
   color: rgba(21, 21, 38, 0.62);
-  font-family: 'Orbitron', sans-serif;
+  font-family: "Orbitron", sans-serif;
   font-weight: 800;
   letter-spacing: 1px;
   font-size: 0.85rem;
@@ -859,13 +864,11 @@ onMounted(async () => {
 }
 
 @keyframes blink {
-
   0%,
   100% {
     opacity: 1;
     transform: scale(1);
   }
-
   50% {
     opacity: 0.55;
     transform: scale(0.85);
@@ -877,15 +880,12 @@ onMounted(async () => {
   .hero {
     grid-template-columns: 1fr;
   }
-
   .hero-actions {
     grid-template-columns: 1fr;
   }
-
   .grid {
     grid-template-columns: 1fr;
   }
-
   .hero-title {
     font-size: 2.2rem;
   }
@@ -895,38 +895,11 @@ onMounted(async () => {
   .topbar {
     padding: 14px 14px;
   }
-
-  .brand-text {
-    font-size: 1.05rem;
-  }
-
-  .user-pill {
-    display: none;
-  }
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  /* baseline -> center */
-  gap: 20px;
-  cursor: pointer;
-  user-select: none;
-}
-
-/* ✅ 추가 */
-.brand-logo {
-  height: 50px;
-  /* 기존 텍스트 로고 높이감에 맞춤 */
-  width: auto;
-  display: block;
-  object-fit: contain;
-  filter: drop-shadow(0 2px 10px rgba(106, 17, 203, 0.35));
-}
-
-@media (max-width: 520px) {
   .brand-logo {
     height: 22px;
+  }
+  .user-pill {
+    display: none;
   }
 }
 </style>

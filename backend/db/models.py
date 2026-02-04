@@ -83,6 +83,10 @@ class Sport(Base):
     name = Column(String(20), nullable=False)
     sports_part_name = Column(String(50), nullable=False)
 
+    # 운동 부위: 운동 종목별 타겟 근육 부위
+    # 예) "하체", "상체", "전신", "코어" 등
+    sports_part_name = Column(String(50), nullable=True)
+
     # [관계 설정]
     # Sport(1) : HealthLog(N) -> 하나의 운동 종목은 여러 기록에 참조됨
     health_logs = relationship("HealthLog", back_populates="sport")
@@ -169,8 +173,9 @@ class HealthLog(Base):
     plan_achieved = Column(Float, nullable=False, default=0.0)
     exercise_goal = Column(String(255), nullable=True)
     exercise_goal_time = Column(Time, nullable=True)
-    muscle_activity = Column(JSON, nullable=True, default=dict)
-    
+    muscle_activity = Column(Integer, nullable=True)  # EMG 평균값 (0-100)
+    accuracy_score = Column(Integer, nullable=True)  # 자세 정확도 (0-100)
+
     # 관계 설정
     user = relationship("User", back_populates="health_logs")
     sport = relationship("Sport", back_populates="health_logs")
