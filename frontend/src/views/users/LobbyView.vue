@@ -172,6 +172,8 @@ const router = useRouter();
 const userName = ref("Player");
 const myUserId = ref(null);
 const isLoading = ref(false);
+const selectedBossId = ref(1);
+const selectedSportsId = ref(1);
 
 // 로컬/배포 환경변수
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
@@ -241,11 +243,23 @@ const startGame = async () => {
   }
 
   try {
-    // 3. 딥링크 생성
+    // 3. 게임 세션 생성 요청
+    const requestBody = {
+      user_id: myUserId.value,
+      boss_id: selectedBossId.value,
+      sports_id: selectedSportsId.value,
+    };
+    console.log('[GameStart] 요청 바디:', requestBody);
+
+    await axios.post(`${API_BASE_URL}/game/start`, requestBody, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    // 4. 딥링크 생성
     const deepLink = `fitboss://start?token=${token}&userId=${myUserId.value}`;
     console.log(`[DeepLink] 실행 시도: ${deepLink}`);
 
-    // 4. PC 프로그램 실행 (설치되어 있다면 실행됨)
+    // 5. PC 프로그램 실행 (설치되어 있다면 실행됨)
     window.location.href = deepLink;
 
     // 실행 시도 후 로딩 상태 해제 (자동 감지 로직 제거됨)
