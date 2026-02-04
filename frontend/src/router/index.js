@@ -4,7 +4,6 @@ import AuthCallbackView from '../views/users/AuthCallbackView.vue'
 import OnboardingView from '../views/users/OnboardingView.vue'
 import LobbyView from '../views/users/LobbyView.vue'
 import MyPageView from '../views/users/MyPageView.vue'
-import DownloadGuideView from '../views/game/DownloadGuideView.vue'
 import RankingVIew from '../views/game/RankingVIew.vue'
 import MuscleSyncView from '../views/health/MuscleSyncView.vue'
 
@@ -38,11 +37,7 @@ const router = createRouter({
             name: 'mypage',
             component: MyPageView
         },
-        {
-            path: '/download',
-            name: 'download',
-            component: DownloadGuideView
-        },
+        
         {
             path: '/rank',
             name: 'rank',
@@ -52,6 +47,11 @@ const router = createRouter({
             path: '/muscle-sync',
             name: 'MuscleSync',
             component: MuscleSyncView
+        },
+        {
+            path: '/general-mode',
+            name: 'general-mode',
+            component: () => import('../views/modes/GeneralModeView.vue')
         }
     ]
 })

@@ -108,11 +108,31 @@
                 </div>
               </div>
               <div class="goal-text">
-                “ {{ profile.exercise_goal || '목표를 설정해주세요!' }} ”
+                " {{ profile.exercise_goal || '목표를 설정해주세요!' }} "
               </div>
             </div>
+
+            <!-- AI 추천 버튼 -->
+            <button
+              class="btn-ai-recommend"
+              @click="openAIRecommend"
+              :disabled="isAILoading"
+            >
+              <span v-if="isAILoading" class="spinner"></span>
+              <span v-else class="ai-icon">🤖</span>
+              <span class="ai-text">
+                {{ isAILoading ? 'AI 분석 중...' : 'AI에게 운동 루틴 추천받기' }}
+              </span>
+              <span v-if="!isAILoading" class="ai-arrow">→</span>
+            </button>
           </section>
         </div>
+
+        <!-- 운동 로그 차트 섹션 -->
+        <WorkoutChart
+          v-if="profile.user_id"
+          :userId="profile.user_id"
+        />
       </div>
     </div>
 
@@ -122,6 +142,13 @@
       @close="showEditModal = false"
       @updated="fetchProfile"
     />
+
+    <AIRecommendModal
+      v-if="showAIModal"
+      :userId="profile.user_id"
+      :goal="profile.exercise_goal"
+      @close="showAIModal = false"
+    />
   </div>
 </template>
 
@@ -130,14 +157,38 @@ import { ref, onMounted } from 'vue';
 import axios from 'axios';
 import { useRouter } from 'vue-router';
 import ProfileEditModal from '../../components/ProfileEditModal.vue';
+import AIRecommendModal from '../../components/AIRecommendModal.vue';
+import WorkoutChart from '../../components/WorkoutChart.vue';
 import Swal from 'sweetalert2';
 
 
 const router = useRouter();
 const profile = ref({});
 const showEditModal = ref(false);
+const showAIModal = ref(false);
+const isAILoading = ref(false);
 
 const particles = ref([]);
+
+// AI 추천 버튼 클릭 핸들러
+const openAIRecommend = async () => {
+  if (!profile.value.user_id) {
+    await Swal.fire({
+      icon: 'warning',
+      title: '프로필 로드 필요',
+      text: '잠시 후 다시 시도해주세요.'
+    });
+    return;
+  }
+
+  isAILoading.value = true;
+
+  // 잠시 로딩 표시 후 모달 열기 (모달에서 실제 API 호출)
+  setTimeout(() => {
+    isAILoading.value = false;
+    showAIModal.value = true;
+  }, 500);
+};
 
 const makeParticle = () => {
   const size = Math.random() * 5 + 2;
@@ -540,6 +591,75 @@ onMounted(() => {
   font-weight: 900;
   color: var(--text-dark);
   font-size: 1.05rem;
+}
+
+/* AI 추천 버튼 */
+.btn-ai-recommend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 16px 20px;
+  margin-top: 14px;
+  border-radius: 18px;
+  border: none;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+  background-size: 200% 200%;
+  animation: gradientShift 3s ease infinite;
+  color: white;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 8px 25px rgba(102, 126, 234, 0.35);
+}
+
+.btn-ai-recommend:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 35px rgba(102, 126, 234, 0.45);
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.ai-icon {
+  font-size: 1.4rem;
+}
+
+.ai-text {
+  flex: 1;
+  text-align: left;
+}
+
+.ai-arrow {
+  font-size: 1.2rem;
+  transition: transform 0.2s;
+}
+
+.btn-ai-recommend:hover .ai-arrow {
+  transform: translateX(4px);
+}
+
+.btn-ai-recommend:disabled {
+  opacity: 0.8;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* 로딩 스피너 */
+.spinner {
+  width: 22px;
+  height: 22px;
+  border: 3px solid rgba(255, 255, 255, 0.3);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 @media (max-width: 992px) {

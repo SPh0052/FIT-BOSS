@@ -1,0 +1,272 @@
+# routers/realtime_router.py
+"""
+실시간 운동 데이터 스트리밍 라우터
+
+WebSocket 엔드포인트:
+- /ws/exercise/{user_id} : Unity가 구독하여 실시간 보스 HP 업데이트
+
+REST 엔드포인트:
+- POST /api/v1/realtime/session/start : 세션 시작
+- POST /api/v1/realtime/session/end : 세션 종료 및 요약 반환
+- POST /api/v1/realtime/data : AI에서 실시간 데이터 전송
+"""
+import asyncio
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+from pydantic import BaseModel
+from typing import Optional
+from datetime import datetime
+import uuid
+
+from db.database import get_db
+from db.models import HealthLog, GameLog
+from services.realtime_service import (
+    realtime_service,
+    RealtimeExerciseData,
+)
+from utils.connection_manager import manager
+
+router = APIRouter(tags=["Realtime Exercise"])
+
+
+# ========== Schemas ==========
+class SessionStartReq(BaseModel):
+    user_id: int
+    sports_id: int
+    boss_id: Optional[int] = None
+
+
+class SessionStartRes(BaseModel):
+    success: bool
+    session_id: str
+    message: str
+
+
+class SessionEndReq(BaseModel):
+    user_id: int
+    session_id: str
+
+
+class SessionEndRes(BaseModel):
+    success: bool
+    message: str
+    avg_emg: Optional[float] = None
+    avg_accuracy: Optional[float] = None
+    total_reps: Optional[int] = None
+    total_damage: Optional[int] = None
+    duration_seconds: Optional[int] = None
+    health_log_id: Optional[int] = None
+
+
+class RealtimeDataReq(BaseModel):
+    """AI에서 전송하는 실시간 데이터"""
+    user_id: int
+    session_id: str
+    sports_id: int
+
+    left_emg: int = 0
+    right_emg: int = 0
+    accuracy: int = 100
+
+    rep_count: int = 0
+    set_count: int = 1
+    is_valid_rep: bool = False
+
+
+class RealtimeDataRes(BaseModel):
+    success: bool
+    message: str
+
+
+# ========== WebSocket Endpoints ==========
+@router.websocket("/ws/exercise/{user_id}")
+async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
+    """
+    [WebSocket] 실시간 운동 데이터 스트리밍 (Unity용)
+
+    Unity가 연결하면 해당 user_id의 운동 데이터를 실시간으로 수신
+    데이터 형식:
+    {
+        "user_id": 1,
+        "left_emg": 75,
+        "right_emg": 80,
+        "avg_emg": 77,
+        "accuracy": 95,
+        "damage": 15,
+        "rep_count": 5,
+        ...
+    }
+    """
+    await websocket.accept()
+    print(f"[WebSocket] Unity connected for user {user_id}")
+
+    try:
+        # Redis Pub/Sub 구독
+        async for data in realtime_service.subscribe_exercise_data(user_id):
+            await websocket.send_json(data)
+
+    except WebSocketDisconnect:
+        print(f"[WebSocket] Unity disconnected for user {user_id}")
+    except Exception as e:
+        print(f"[WebSocket] Error: {e}")
+    finally:
+        print(f"[WebSocket] Connection closed for user {user_id}")
+
+
+# ========== REST Endpoints ==========
+@router.post(
+    "/api/v1/realtime/session/start",
+    response_model=SessionStartRes,
+    status_code=status.HTTP_201_CREATED
+)
+async def start_exercise_session(req: SessionStartReq):
+    """
+    운동 세션 시작
+
+    - 게임 시작 시 호출 (Unity가 game/start 후 log_id를 받아서 호출)
+    - session_id = log_id (문자열 변환)
+    """
+    # [수정] UUID 대신 GameLog ID를 세션 ID로 사용
+    session_id = str(req.log_id)
+
+    success = await realtime_service.start_session(
+        user_id=req.user_id,
+        session_id=session_id,
+        sports_id=req.sports_id
+    )
+
+    if success:
+        return SessionStartRes(
+            success=True,
+            session_id=session_id,
+            message="세션이 시작되었습니다."
+        )
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="세션 시작 실패"
+        )
+
+
+@router.post("/api/v1/realtime/session/end", response_model=SessionEndRes)
+async def end_exercise_session(req: SessionEndReq, db: Session = Depends(get_db)):
+    """
+    운동 세션 종료
+
+    - 평균값 계산
+    - health_logs 테이블에 저장
+    - 게임 종료 시 호출
+    """
+    summary = await realtime_service.end_session(req.user_id, req.session_id)
+
+    if not summary:
+        return SessionEndRes(
+            success=False,
+            message="세션 데이터가 없습니다."
+        )
+
+    # health_logs에 저장
+    try:
+        health_log = HealthLog(
+            user_id=summary.user_id,
+            sports_id=summary.sports_id,
+            set_count=summary.total_sets,
+            count=summary.total_reps,
+            plan_achieved=0.0,
+            muscle_activity=int(summary.avg_emg),
+            accuracy_score=int(summary.avg_accuracy)
+        )
+        db.add(health_log)
+        db.flush() # ID 생성을 위해 flush
+        
+        # [추가] GameLog와 연결 (AI가 데이터를 저장하면 GameLog가 이를 참조)
+        try:
+            log_id = int(req.session_id)
+            game_log = db.query(GameLog).filter(GameLog.log_id == log_id).first()
+            if game_log:
+                game_log.health_log_id = health_log.health_log_id
+                print(f"[Session End] GameLog({log_id}) linked to HealthLog({health_log.health_log_id})")
+        except ValueError:
+            pass # session_id가 int가 아니면 무시 (테스트 등)
+
+        db.commit()
+        db.refresh(health_log)
+
+        return SessionEndRes(
+            success=True,
+            message="세션이 종료되고 데이터가 저장되었습니다.",
+            avg_emg=summary.avg_emg,
+            avg_accuracy=summary.avg_accuracy,
+            total_reps=summary.total_reps,
+            total_damage=summary.total_damage,
+            duration_seconds=summary.duration_seconds,
+            health_log_id=health_log.health_log_id
+        )
+
+    except Exception as e:
+        db.rollback()
+        print(f"[Session End] DB 저장 실패: {e}")
+        return SessionEndRes(
+            success=False,
+            message=f"DB 저장 실패: {str(e)}"
+        )
+
+
+@router.post("/api/v1/realtime/data", response_model=RealtimeDataRes)
+async def receive_realtime_data(req: RealtimeDataReq):
+    """
+    AI에서 실시간 데이터 수신 (0.5초 주기)
+
+    - AI 모델에서 HTTP POST로 전송
+    - Redis Pub/Sub으로 Unity에 전달
+    """
+    avg_emg = (req.left_emg + req.right_emg) // 2
+
+    # 데미지 계산 (근활성도 + 정확도 기반)
+    damage = calculate_damage(avg_emg, req.accuracy)
+
+    data = RealtimeExerciseData(
+        user_id=req.user_id,
+        session_id=req.session_id,
+        sports_id=req.sports_id,
+        timestamp=datetime.now().isoformat(),
+        left_emg=req.left_emg,
+        right_emg=req.right_emg,
+        avg_emg=avg_emg,
+        accuracy=req.accuracy,
+        rep_count=req.rep_count,
+        set_count=req.set_count,
+        damage=damage,
+        is_valid_rep=req.is_valid_rep
+    )
+
+    success = await realtime_service.publish_exercise_data(data)
+
+    if success:
+        return RealtimeDataRes(success=True, message="OK")
+    else:
+        return RealtimeDataRes(success=False, message="Publish failed")
+
+
+def calculate_damage(avg_emg: int, accuracy: int) -> int:
+    """
+    데미지 계산 공식
+
+    데미지 = (근활성도 * 0.6 + 정확도 * 0.4) * 가중치
+
+    - 근활성도 100, 정확도 100 → 최대 데미지 20
+    - 근활성도 50, 정확도 80 → 중간 데미지 12
+    """
+    base_damage = (avg_emg * 0.6 + accuracy * 0.4) / 100
+    weighted_damage = int(base_damage * 20)  # 최대 20 데미지
+    return max(0, min(20, weighted_damage))
+
+
+# ========== 상태 확인 ==========
+@router.get("/api/v1/realtime/session/{user_id}")
+async def get_active_session(user_id: int):
+    """현재 활성 세션 조회"""
+    session = await realtime_service.get_active_session(user_id)
+    if session:
+        return {"active": True, "session": session}
+    return {"active": False, "session": None}
