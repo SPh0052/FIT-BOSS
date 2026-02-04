@@ -31,6 +31,8 @@
                         <span :class="{ active: currentStep >= 3 }">STEP 3</span>
                         <span class="dash"></span>
                         <span :class="{ active: currentStep >= 4 }">STEP 4</span>
+                        <span class="dash"></span>
+                        <span :class="{ active: currentStep >= 5 }">STEP 5</span>
                     </div>
                 </div>
 
@@ -235,28 +237,108 @@
                         </div>
 
                         <div>
-                            <button v-if="currentReps >= 10" @click="goToLobby"
+                            <button v-if="currentReps >= 10" @click="completeTrainingAndProceed"
                                 class="btn btn-lg btn-gradient-blue rounded-pill px-5 fw-bold mt-3 animate-bounce shadow-sm">
-                                학습 완료 (데이터 저장)
+                                AI 학습 시작
                             </button>
                             <button v-else disabled
                                 class="btn btn-lg btn-secondary rounded-pill px-5 fw-bold mt-3 opacity-50">
                                 10회를 채워주세요
                             </button>
                         </div>
+
+                        <!-- 테스트용 +1회 버튼 (EMG 센서 없이 파이프라인 테스트) -->
+                        <div class="mt-4 pt-3 border-top border-secondary border-opacity-25">
+                            <p class="text-muted small mb-2">🔧 테스트 모드 (센서 없이 검증)</p>
+                            <button @click="addTestRep"
+                                class="btn btn-outline-primary rounded-pill px-4 py-2">
+                                <span class="me-1">➕</span> +1회 추가 (테스트)
+                            </button>
+                            <p class="text-muted small mt-2">현재: {{ currentReps }} / 10 회</p>
+                        </div>
                     </div>
 
-                    <div v-if="currentStep === 5" class="step-content animate-fade text-center py-5">
-                        <div class="success-icon-light mb-4">🧬</div>
-                        <h2 class="fw-bold mb-3 display-5 gradient-text-blue">SYNC COMPLETE!</h2>
-                        <p class="fs-4 mb-5 opacity-90 leading-relaxed fw-medium">
-                            "축하합니다! <strong class="gradient-text-pink">개인화된 근육 프로필</strong>이 생성되었습니다.<br />
-                            이제 당신의 물리적 한계를 뛰어넘는 <br />정확한 데미지가 전장에 적용됩니다."
-                        </p>
-                        <button @click="goToLobby"
-                            class="btn btn-lg btn-outline-dark rounded-pill px-5 fw-bold fs-5 shadow-sm transition-all hover-bg-light">
-                            전장으로 복귀 (RETURN TO LOBBY)
-                        </button>
+                    <div v-if="currentStep === 5" class="step-content animate-fade text-center py-4">
+                        <!-- 학습 중 상태 -->
+                        <div v-if="trainingStatus === 'training' || trainingStatus === 'saving_data'">
+                            <div class="training-icon-light mb-4">
+                                <div class="brain-pulse">🧠</div>
+                            </div>
+                            <h2 class="fw-bold mb-3 gradient-text-blue">AI LEARNING IN PROGRESS</h2>
+                            <p class="fs-5 mb-4 opacity-75 fw-medium">
+                                당신의 근육 신호를 분석하여 <strong class="gradient-text-pink">개인화 모델</strong>을 생성 중입니다.
+                            </p>
+
+                            <!-- 프로그레스 바 -->
+                            <div class="training-progress-container mx-auto mb-4">
+                                <div class="progress-bar-wrapper rounded-pill overflow-hidden">
+                                    <div class="progress-bar-fill" :style="{ width: trainingProgress + '%' }"></div>
+                                </div>
+                                <div class="progress-text mt-2">
+                                    <span class="fw-bold gradient-text-blue">{{ trainingProgress }}%</span>
+                                    <span class="opacity-75 ms-2">{{ trainingMessage }}</span>
+                                </div>
+                            </div>
+
+                            <!-- 학습 단계 표시 -->
+                            <div class="training-steps mx-auto mb-4">
+                                <div class="step-item" :class="{ active: trainingStatus === 'saving_data', done: trainingProgress > 20 }">
+                                    <span class="step-icon">📊</span>
+                                    <span>데이터 저장</span>
+                                </div>
+                                <div class="step-connector"></div>
+                                <div class="step-item" :class="{ active: trainingStatus === 'training' && trainingProgress < 90, done: trainingProgress >= 90 }">
+                                    <span class="step-icon">⚙️</span>
+                                    <span>모델 학습</span>
+                                </div>
+                                <div class="step-connector"></div>
+                                <div class="step-item" :class="{ active: trainingProgress >= 90 && trainingStatus === 'training', done: trainingStatus === 'completed' }">
+                                    <span class="step-icon">✨</span>
+                                    <span>적용 완료</span>
+                                </div>
+                            </div>
+
+                            <p class="small opacity-50 fw-medium">잠시만 기다려주세요...</p>
+                        </div>
+
+                        <!-- 학습 완료 상태 -->
+                        <div v-else-if="trainingStatus === 'completed'">
+                            <div class="success-icon-light mb-4">🧬</div>
+                            <h2 class="fw-bold mb-3 display-5 gradient-text-blue">SYNC COMPLETE!</h2>
+                            <p class="fs-4 mb-5 opacity-90 leading-relaxed fw-medium">
+                                "축하합니다! <strong class="gradient-text-pink">개인화된 근육 프로필</strong>이 생성되었습니다.<br />
+                                이제 당신의 물리적 한계를 뛰어넘는 <br />정확한 데미지가 전장에 적용됩니다."
+                            </p>
+                            <button @click="goToLobby"
+                                class="btn btn-lg btn-gradient-blue rounded-pill px-5 fw-bold fs-5 shadow-sm transition-all">
+                                전장으로 복귀 (RETURN TO LOBBY)
+                            </button>
+                        </div>
+
+                        <!-- 학습 실패 상태 -->
+                        <div v-else-if="trainingStatus === 'failed'">
+                            <div class="error-icon-light mb-4">⚠️</div>
+                            <h2 class="fw-bold mb-3 text-danger">SYNC FAILED</h2>
+                            <p class="fs-5 mb-4 opacity-75 fw-medium">
+                                {{ trainingMessage || '학습 중 오류가 발생했습니다.' }}
+                            </p>
+                            <div class="d-flex gap-3 justify-content-center">
+                                <button @click="retryTraining"
+                                    class="btn btn-lg btn-gradient-blue rounded-pill px-4 fw-bold shadow-sm">
+                                    다시 시도
+                                </button>
+                                <button @click="goToLobby"
+                                    class="btn btn-lg btn-outline-dark rounded-pill px-4 fw-bold">
+                                    나중에 하기
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 기본 대기 상태 -->
+                        <div v-else>
+                            <div class="spinner-border text-primary mb-4" style="width: 4rem; height: 4rem;" role="status"></div>
+                            <p class="fs-5 opacity-75 fw-medium">준비 중...</p>
+                        </div>
                     </div>
 
                 </div>
@@ -268,6 +350,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import axios from 'axios';
 
 const router = useRouter();
 const currentStep = ref(1);
@@ -280,6 +363,24 @@ const emgValue = ref(0);
 const emgHistory = ref(new Array(30).fill(5)); // 초기 그래프 바닥값
 const isFlexing = ref(false);
 import brandLogo from '/src/assets/fit-boss-logo.png';
+
+// ===== [추가됨] 개인화 학습 관련 변수 =====
+const trainingStatus = ref('idle');  // idle, saving_data, training, completed, failed
+const trainingProgress = ref(0);
+const trainingMessage = ref('');
+let pollingInterval = null;
+
+// 사용자 정보 (API에서 가져옴)
+const myUserId = ref(null);
+
+// 캘리브레이션 데이터 수집용
+const calibrationFeatures = ref([]);  // (samples, seq_len, feature_dim)
+const calibrationTargets = ref([]);   // (samples, seq_len, 2)
+
+// API 베이스 URL (환경변수에 /api/v1이 포함되어 있을 수 있으므로 확인)
+const rawApiUrl = import.meta.env.VITE_API_BASE_URL || 'https://i14e102.p.ssafy.io';
+// /api/v1이 이미 포함되어 있으면 제거 (중복 방지)
+const API_BASE_URL = rawApiUrl.replace(/\/api\/v1\/?$/, '');
 
 
 // 1. 카메라 스트림 제어 변수
@@ -334,10 +435,14 @@ watch(currentStep, (newStep) => {
     }
 });
 
-// 컴포넌트가 아예 꺼질 때도 카메라 종료
+// 컴포넌트가 아예 꺼질 때도 카메라 종료 및 리소스 정리
 onUnmounted(() => {
     stopCamera();
     if (socket.value) socket.value.close();
+    if (pollingInterval) {
+        clearInterval(pollingInterval);
+        pollingInterval = null;
+    }
 });
 // 임계값 설정 (환경에 따라 2000~3000 사이 조절 권장)
 const thresholdUp = 2000;
@@ -403,16 +508,213 @@ const checkRepetition = (val) => {
     }
 };
 
+// 사용자 정보 가져오기 (API 호출)
+const fetchUserInfo = async () => {
+    const token = localStorage.getItem('accessToken');
+    if (!token) {
+        console.error('토큰이 없습니다.');
+        return;
+    }
+
+    try {
+        const res = await axios.get(`${API_BASE_URL}/api/v1/users/me/profile`, {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        myUserId.value = res.data.user_id;
+        console.log('[사용자 정보] 로드 완료:', myUserId.value);
+    } catch (e) {
+        console.error('사용자 정보 로드 실패:', e);
+    }
+};
+
 onMounted(() => {
     connectWebSocket();
-});
-
-onUnmounted(() => {
-    if (socket.value) socket.value.close();
+    fetchUserInfo();  // 사용자 정보 가져오기
 });
 
 const nextStep = () => { currentStep.value++; };
-const goToLobby = () => { router.push('/lobby'); };
+
+// ===== [추가됨] 개인화 학습 API 함수들 =====
+
+/**
+ * 캘리브레이션 데이터 전송 및 학습 트리거
+ * Step 4에서 10회 완료 후 호출
+ */
+const submitCalibrationAndTrain = async () => {
+    try {
+        // Step 5로 이동
+        currentStep.value = 5;
+        trainingStatus.value = 'saving_data';
+        trainingProgress.value = 10;
+        trainingMessage.value = '데이터 저장 중...';
+
+        // 토큰 가져오기
+        const token = localStorage.getItem('accessToken');
+        if (!token) {
+            throw new Error('로그인이 필요합니다.');
+        }
+
+        const headers = { Authorization: `Bearer ${token}` };
+
+        // 더미 캘리브레이션 데이터 생성 (실제로는 수집된 데이터 사용)
+        // TODO: 실제 MediaPipe 포즈 데이터 + EMG 데이터로 교체
+        const dummyFeatures = generateDummyCalibrationData();
+        const dummyTargets = generateDummyTargets();
+
+        // 1. 캘리브레이션 데이터 전송
+        trainingProgress.value = 20;
+        trainingMessage.value = '캘리브레이션 데이터 업로드 중...';
+
+        await axios.post(`${API_BASE_URL}/api/v1/adapter/calibration`, {
+            features: dummyFeatures,
+            targets: dummyTargets
+        }, { headers });
+
+        // 2. 학습 트리거
+        trainingProgress.value = 30;
+        trainingStatus.value = 'training';
+        trainingMessage.value = '모델 학습 시작...';
+
+        await axios.post(`${API_BASE_URL}/api/v1/adapter/train`, {}, { headers });
+
+        // 3. 학습 상태 폴링 시작
+        startPollingTrainingStatus();
+
+    } catch (error) {
+        console.error('학습 시작 실패:', error);
+        trainingStatus.value = 'failed';
+        trainingMessage.value = error.response?.data?.detail || error.message || '학습 시작에 실패했습니다.';
+    }
+};
+
+/**
+ * 학습 상태 폴링
+ */
+const startPollingTrainingStatus = () => {
+    const token = localStorage.getItem('accessToken');
+    if (!token) return;
+
+    // 사용자 ID 확인 (onMounted에서 API로 가져온 값 사용)
+    if (!myUserId.value) {
+        console.error('사용자 ID를 찾을 수 없습니다.');
+        trainingStatus.value = 'failed';
+        trainingMessage.value = '사용자 정보를 찾을 수 없습니다. 페이지를 새로고침해주세요.';
+        return;
+    }
+
+    const userId = myUserId.value;
+
+    // 프로그레스 시뮬레이션 (실제 진행률)
+    let simulatedProgress = 30;
+
+    pollingInterval = setInterval(async () => {
+        try {
+            const response = await axios.get(
+                `${API_BASE_URL}/api/v1/adapter/train/status/${userId}`,
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+
+            const data = response.data;
+
+            if (data.status === 'completed') {
+                clearInterval(pollingInterval);
+                pollingInterval = null;
+                trainingStatus.value = 'completed';
+                trainingProgress.value = 100;
+                trainingMessage.value = '학습 완료!';
+            } else if (data.status === 'failed') {
+                clearInterval(pollingInterval);
+                pollingInterval = null;
+                trainingStatus.value = 'failed';
+                trainingMessage.value = data.message || '학습에 실패했습니다.';
+            } else {
+                // 진행 중 - 프로그레스 시뮬레이션
+                simulatedProgress = Math.min(simulatedProgress + 5, 90);
+                trainingProgress.value = data.progress || simulatedProgress;
+                trainingMessage.value = data.message || '모델 학습 중...';
+            }
+        } catch (error) {
+            console.error('상태 조회 실패:', error);
+            // 에러 시에도 폴링 계속 (일시적 네트워크 오류 대응)
+        }
+    }, 2000); // 2초마다 폴링
+};
+
+/**
+ * 학습 재시도
+ */
+const retryTraining = () => {
+    trainingStatus.value = 'idle';
+    trainingProgress.value = 0;
+    trainingMessage.value = '';
+    submitCalibrationAndTrain();
+};
+
+/**
+ * 로비로 이동 (Step 5 완료 시)
+ */
+const goToLobby = () => {
+    // 폴링 정리
+    if (pollingInterval) {
+        clearInterval(pollingInterval);
+        pollingInterval = null;
+    }
+    router.push('/lobby');
+};
+
+/**
+ * Step 4 완료 후 학습 시작 (기존 goToLobby 대체)
+ */
+const completeTrainingAndProceed = () => {
+    submitCalibrationAndTrain();
+};
+
+/**
+ * 테스트용 +1회 추가 (EMG 센서 없이 파이프라인 테스트)
+ */
+const addTestRep = () => {
+    if (currentReps.value < 10) {
+        currentReps.value++;
+        console.log(`[테스트] 수동으로 1회 추가됨: ${currentReps.value}/10`);
+    }
+};
+
+// ===== 더미 데이터 생성 함수 (개발용) =====
+// TODO: 실제 MediaPipe + EMG 데이터로 교체
+
+const generateDummyCalibrationData = () => {
+    // (10 samples, 30 seq_len, 45 features)
+    const samples = [];
+    for (let i = 0; i < 10; i++) {
+        const sequence = [];
+        for (let j = 0; j < 30; j++) {
+            const features = [];
+            for (let k = 0; k < 45; k++) {
+                features.push(Math.random() * 2 - 1); // -1 ~ 1 범위
+            }
+            sequence.push(features);
+        }
+        samples.push(sequence);
+    }
+    return samples;
+};
+
+const generateDummyTargets = () => {
+    // (10 samples, 30 seq_len, 2) - left/right EMG
+    const samples = [];
+    for (let i = 0; i < 10; i++) {
+        const sequence = [];
+        for (let j = 0; j < 30; j++) {
+            // 시뮬레이션: 팔 굽힐 때 EMG 증가
+            const phase = (j / 30) * Math.PI;
+            const left = Math.sin(phase) * 0.8 + Math.random() * 0.2;
+            const right = Math.sin(phase) * 0.7 + Math.random() * 0.2;
+            sequence.push([Math.max(0, Math.min(1, left)), Math.max(0, Math.min(1, right))]);
+        }
+        samples.push(sequence);
+    }
+    return samples;
+};
 
 const getParticleStyle = (n) => {
     const size = Math.random() * 8 + 4;
@@ -852,6 +1154,142 @@ const getParticleStyle = (n) => {
     }
 }
 
+/* ===== Step 5: 학습 진행 상태 UI 스타일 ===== */
+.training-icon-light {
+    font-size: 8rem;
+    display: inline-block;
+}
+
+.brain-pulse {
+    animation: brainPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes brainPulse {
+    0%, 100% {
+        transform: scale(1);
+        filter: drop-shadow(0 10px 20px rgba(37, 117, 252, 0.3));
+    }
+    50% {
+        transform: scale(1.1);
+        filter: drop-shadow(0 15px 30px rgba(106, 17, 203, 0.5));
+    }
+}
+
+.training-progress-container {
+    max-width: 400px;
+}
+
+.progress-bar-wrapper {
+    height: 20px;
+    background: #e9ecef;
+    border: 2px solid rgba(37, 117, 252, 0.2);
+}
+
+.progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #2575fc, #6a11cb, #ff0080);
+    background-size: 200% 100%;
+    animation: progressShine 2s linear infinite;
+    transition: width 0.5s ease;
+    border-radius: 10px;
+}
+
+@keyframes progressShine {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+.progress-text {
+    font-size: 1.1rem;
+}
+
+.training-steps {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: 500px;
+}
+
+.step-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 10px 15px;
+    border-radius: 12px;
+    background: #f8f9fa;
+    border: 2px solid #e9ecef;
+    transition: all 0.3s ease;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #999;
+}
+
+.step-item.active {
+    background: linear-gradient(135deg, rgba(37, 117, 252, 0.1), rgba(106, 17, 203, 0.1));
+    border-color: #2575fc;
+    color: #2575fc;
+    transform: scale(1.05);
+}
+
+.step-item.done {
+    background: linear-gradient(135deg, rgba(40, 167, 69, 0.1), rgba(40, 167, 69, 0.2));
+    border-color: #28a745;
+    color: #28a745;
+}
+
+.step-icon {
+    font-size: 1.5rem;
+}
+
+.step-connector {
+    width: 30px;
+    height: 3px;
+    background: #e9ecef;
+    border-radius: 2px;
+}
+
+.error-icon-light {
+    font-size: 8rem;
+    animation: shake 0.5s ease-in-out;
+}
+
+@keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-10px); }
+    75% { transform: translateX(10px); }
+}
+
+/* 그라데이션 버튼 추가 스타일 */
+.btn-gradient-blue {
+    background: linear-gradient(135deg, #2575fc, #6a11cb);
+    color: white;
+    border: none;
+    transition: all 0.3s ease;
+}
+
+.btn-gradient-blue:hover {
+    background: linear-gradient(135deg, #1a5fd1, #5a0fb0);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(37, 117, 252, 0.4);
+    color: white;
+}
+
+.btn-gradient-green {
+    background: linear-gradient(135deg, #28a745, #20c997);
+    color: white;
+    border: none;
+    transition: all 0.3s ease;
+}
+
+.btn-gradient-green:hover {
+    background: linear-gradient(135deg, #1e7e34, #17a085);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(40, 167, 69, 0.4);
+    color: white;
+}
+
 @media (max-width: 768px) {
     .guide-card-light {
         width: 100%;
@@ -866,6 +1304,19 @@ const getParticleStyle = (n) => {
 
     .success-icon-light {
         font-size: 8rem;
+    }
+
+    .training-icon-light {
+        font-size: 5rem;
+    }
+
+    .training-steps {
+        flex-direction: column;
+    }
+
+    .step-connector {
+        width: 3px;
+        height: 20px;
     }
 }
 </style>

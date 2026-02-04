@@ -42,6 +42,21 @@ except ImportError:
     PERSONALIZED_MODEL_AVAILABLE = False
     print("[경고] adapter_model 모듈을 찾을 수 없습니다. 개인화 추론 비활성화.")
 
+# 이벤트 기반 어댑터 리로더 (Redis Pub/Sub)
+try:
+    from adapter_event_reload import EventBasedReloader, get_event_reloader
+    EVENT_RELOAD_AVAILABLE = True
+except ImportError:
+    EVENT_RELOAD_AVAILABLE = False
+    print("[경고] adapter_event_reload 모듈을 찾을 수 없습니다. 이벤트 기반 리로드 비활성화.")
+
+# 레거시: 핫 리로드 매니저 (fallback용)
+try:
+    from adapter_hot_reload import AdapterHotReloadManager, get_hot_reload_manager
+    HOT_RELOAD_AVAILABLE = True
+except ImportError:
+    HOT_RELOAD_AVAILABLE = False
+
 # 자세 정확도 계산
 try:
     from utils.pose_accuracy import DumbbellCurlAccuracyCalculator
@@ -531,15 +546,49 @@ model = BicepEMGModel(
 model.load_state_dict(ckpt['model_state_dict'])
 model.eval()
 
-# ========== 개인화 모델 로드 ==========
+# ========== 개인화 모델 로드 (이벤트 기반 리로더 사용) ==========
 personalized_model = None
+event_reloader = None  # 이벤트 기반 리로더 (Redis Pub/Sub)
+hot_reload_manager = None  # 레거시 fallback (Polling)
 USE_PERSONALIZED = USE_PERSONALIZED_MODEL and not args.no_personalized
+
+def on_adapter_reload(new_model):
+    """어댑터 리로드 시 콜백"""
+    global personalized_model, PERSONALIZED_ENABLED
+    personalized_model = new_model
+    PERSONALIZED_ENABLED = new_model is not None and new_model.adapter_loaded
+    print(f"[이벤트 리로드] 어댑터 리로드 완료 - adapter_loaded={new_model.adapter_loaded}")
 
 if USE_PERSONALIZED and PERSONALIZED_MODEL_AVAILABLE:
     try:
-        personalized_model = PersonalizedBicepModel(user_id=CURRENT_USER_ID)
-        personalized_model.eval_mode()
-        if personalized_model.adapter_loaded:
+        # 1순위: 이벤트 기반 리로더 (Redis Pub/Sub) - 리소스 효율적
+        if EVENT_RELOAD_AVAILABLE:
+            event_reloader = get_event_reloader(
+                user_id=CURRENT_USER_ID,
+                on_reload_callback=on_adapter_reload
+            )
+            event_reloader.start()
+            personalized_model = event_reloader.get_model()
+            print(f"[개인화 모델] 이벤트 기반 리로더 활성화 (Redis) - user_id={CURRENT_USER_ID}")
+
+        # 2순위: 핫 리로드 매니저 (Polling) - fallback
+        elif HOT_RELOAD_AVAILABLE:
+            hot_reload_manager = get_hot_reload_manager(
+                user_id=CURRENT_USER_ID,
+                check_interval=5.0,  # 5초 간격 (리소스 절약)
+                on_reload_callback=on_adapter_reload
+            )
+            hot_reload_manager.start()
+            personalized_model = hot_reload_manager.get_model()
+            print(f"[개인화 모델] Polling 리로더 활성화 (fallback) - user_id={CURRENT_USER_ID}")
+
+        # 3순위: 직접 로드 (리로드 없음)
+        else:
+            personalized_model = PersonalizedBicepModel(user_id=CURRENT_USER_ID)
+            personalized_model.eval_mode()
+            print(f"[개인화 모델] 직접 로드 (리로드 비활성화) - user_id={CURRENT_USER_ID}")
+
+        if personalized_model and personalized_model.adapter_loaded:
             print(f"[개인화 모델] 사용자 {CURRENT_USER_ID} 어댑터 로드됨")
         else:
             print(f"[개인화 모델] 사용자 {CURRENT_USER_ID} 어댑터 없음 - 기본값 사용")
@@ -899,6 +948,28 @@ while True:
         else:
             print(f"[개인화 모델] 사용 불가 - 어댑터가 로드되지 않았습니다")
             print(f"  → calibration_session.py로 데이터 수집 후 train_adapter.py로 학습하세요")
+    elif key == ord('r'):
+        # 어댑터 강제 리로드
+        if event_reloader:
+            print("[강제 리로드] 이벤트 리로더로 어댑터 리로드 중...")
+            if event_reloader.force_reload():
+                personalized_model = event_reloader.get_model()
+                PERSONALIZED_ENABLED = personalized_model is not None and personalized_model.adapter_loaded
+                print(f"[강제 리로드] 완료 - adapter_loaded={personalized_model.adapter_loaded if personalized_model else False}")
+            else:
+                print(f"[강제 리로드] 실패")
+        elif hot_reload_manager:
+            print("[강제 리로드] Polling 리로더로 어댑터 리로드 중...")
+            if hot_reload_manager.force_reload():
+                personalized_model = hot_reload_manager.get_model()
+                PERSONALIZED_ENABLED = personalized_model is not None and personalized_model.adapter_loaded
+                print(f"[강제 리로드] 완료 - adapter_loaded={personalized_model.adapter_loaded if personalized_model else False}")
+            else:
+                print(f"[강제 리로드] 실패")
+        elif personalized_model:
+            print("[강제 리로드] 리로더 없음 - 수동 리로드 불가")
+        else:
+            print("[강제 리로드] 개인화 모델 비활성화 상태")
     elif key == ord('+') or key == ord('='):
         rep_count += 1
         print(f"[횟수 증가] {rep_count}")
@@ -913,6 +984,14 @@ if publisher:
     if summary and summary.get("success"):
         print(f"[저장 완료] 평균 EMG: {summary.get('avg_emg')}, 평균 정확도: {summary.get('avg_accuracy')}")
         print(f"[저장 완료] 총 횟수: {summary.get('total_reps')}, 총 데미지: {summary.get('total_damage')}")
+
+# 리로더 정리
+if event_reloader:
+    print("[종료] 이벤트 리로더 중지...")
+    event_reloader.stop()
+if hot_reload_manager:
+    print("[종료] Polling 리로더 중지...")
+    hot_reload_manager.stop()
 
 cap.release()
 cv2.destroyAllWindows()
