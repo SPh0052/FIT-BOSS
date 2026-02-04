@@ -4,16 +4,14 @@ from pydantic import BaseModel, Field
 
 # 타입 힌팅을 위한 모듈을 임포트합니다.
 # Optional: 해당 필드가 필수값이 아님(None 가능)을 명시할 때 사용합니다.
-from typing import Optional
-
-
+from typing import Optional, List, Union
 
 class SensorDataReq(BaseModel):
     """
     하드웨어(ESP32/Unity)로부터 수신되는 센서 데이터 스키마
     """
     ts: int = Field(..., description="타임스탬프", examples=[11670])
-    emg: int = Field(..., description="근전도 센서값 (0~4095)", ge=0, le=4095)
+    emg: Union[int, List[int]] = Field(..., description="근전도 센서값 (단일 int 또는 100Hz 배열)", examples=[150, [100, 102, 105]])
     
     # [확장성] 나중에 IMU나 Vision 데이터가 들어올 것을 대비해 Optional로 선언
     imu: Optional[dict] = Field(None, description="IMU 센서 데이터 (가속도/자이로)")
