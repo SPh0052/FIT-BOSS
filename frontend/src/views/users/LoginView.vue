@@ -18,7 +18,7 @@
             <span class="typing-text">{{ typingText }}</span>
           </div>
           <div class="logo-wrapper animate-bounce-up">
-            <img class="fitboss-logo animate-pulse" src="/src/assets/fit-boss-logo.png" alt="FIT-BOSS" />
+            <img class="fitboss-logo animate-pulse" src="/src/assets/logo.png" alt="FIT-BOSS" />
           </div>
           <p class="sub-title animate-fade-up animate-delay-1">
             <span class="highlight">LEVEL UP</span> YOUR REAL LIFE
