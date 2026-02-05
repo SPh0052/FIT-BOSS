@@ -24,7 +24,7 @@ from datetime import datetime
 from queue import Queue
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-CALIBRATION_DIR = os.path.join(DATA_DIR, 'calibration_data')
+CALIBRATION_DIR = os.getenv('CALIBRATION_DIR', os.path.join(DATA_DIR, 'calibration_data'))
 
 # ========== 설정 ==========
 TARGET_REPS = 10            # 캘리브레이션 횟수 (고정)

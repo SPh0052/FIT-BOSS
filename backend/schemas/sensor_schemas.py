@@ -6,8 +6,6 @@ from pydantic import BaseModel, Field
 # Optional: 해당 필드가 필수값이 아님(None 가능)을 명시할 때 사용합니다.
 from typing import Optional
 
-
-
 class SensorDataReq(BaseModel):
     """
     하드웨어(ESP32/Unity)로부터 수신되는 센서 데이터 스키마

@@ -43,10 +43,10 @@ logger = logging.getLogger(__name__)
 ADAPTERS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'adapters')
 
 # 캘리브레이션 데이터 저장 디렉토리
-CALIBRATION_DIR = os.path.join(
+CALIBRATION_DIR = os.getenv('CALIBRATION_DIR', os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
     'ai_models', 'projects', '덤벨컬모델_경량화_ai모델', 'calibration_data'
-)
+))
 
 # AI 모델 디렉토리 (train_adapter.py 경로)
 AI_MODELS_DIR = os.path.join(
@@ -354,9 +354,13 @@ def run_training_subprocess(user_id: int):
 
         logger.info(f"학습 시작: user_id={user_id}, script={train_script}")
 
+        # 환경 변수 전달 (CALIBRATION_DIR 등)
+        env = os.environ.copy()
+
         result = subprocess.run(
             [python_exe, train_script, '--user_id', str(user_id)],
             cwd=AI_MODELS_DIR,
+            env=env,
             capture_output=True,
             text=True,
             timeout=300  # 5분 타임아웃

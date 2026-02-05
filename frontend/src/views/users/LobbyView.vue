@@ -48,12 +48,12 @@
 
           <div class="hero-meta">
             <div class="meta-card">
-              <small>Total Kcal</small>
-              <strong>0</strong>
+              <small>누적 칼로리</small>
+              <strong>{{ totalKcal }}Kcal</strong>
             </div>
             <div class="meta-card">
-              <small>Battles</small>
-              <strong>0</strong>
+              <small>누적 운동 시간</small>
+              <strong>{{ formattedPlayTime }}</strong>
             </div>
           </div>
         </div>
@@ -164,8 +164,9 @@
 import { ref, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
-import brandLogo from "/src/assets/fit-boss-logo.png";
+import brandLogo from "/src/assets/logo.png";
 import Swal from "sweetalert2";
+import { computed } from "vue";
 
 const router = useRouter();
 
@@ -174,6 +175,32 @@ const myUserId = ref(null);
 const isLoading = ref(false);
 const selectedBossId = ref(1);
 const selectedSportsId = ref(1);
+
+// 통계 데이터
+const totalKcal = ref(0);
+const totalPlayTime = ref(0);
+
+// 플레이 시간 포맷팅 (Computed)
+// 60분 미만 -> 분 단위 표시 (예: 45m)
+// 60분 이상 -> 1시간 단위 표시 + 10분 단위 절삭 (예: 1h 10m, 1h 20m)
+const formattedPlayTime = computed(() => {
+    const totalSeconds = totalPlayTime.value;
+    const totalMinutes = Math.floor(totalSeconds / 60);
+
+    if (totalMinutes < 60) {
+        return `${totalMinutes}분`;
+    } else {
+        const hours = Math.floor(totalMinutes / 60);
+        const remainingMinutes = totalMinutes % 60;
+        const roundedMinutes = Math.floor(remainingMinutes / 10) * 10;
+        
+        if (roundedMinutes === 0) {
+            return `${hours}시간`;
+        } else {
+            return `${hours}시간 ${roundedMinutes}분`;
+        }
+    }
+});
 
 // 로컬/배포 환경변수
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
@@ -275,8 +302,8 @@ const startGame = async () => {
 // [추가됨] 런처 다운로드 함수
 const downloadLauncher = () => {
   // 실제 파일 경로로 수정 필요
-  // window.location.href = "https://i14e102.p.ssafy.io/download/FitBoss_SetUP.exe";
-  window.location.href = "http://localhost:5173/download/FitBoss_SetUP.exe";
+  window.location.href = "https://i14e102.p.ssafy.io/download/FitBoss.exe";
+  // window.location.href = "http://localhost:5173/download/FitBoss.exe";
 };
 
 // 개인 피트니스 모드 시작 - 운동 선택 페이지로 이동
@@ -311,6 +338,11 @@ onMounted(async () => {
     });
     userName.value = res.data.user_name || "Player";
     myUserId.value = res.data.user_id;
+
+    // 통계 데이터 적용 (없으면 0)
+    totalKcal.value = res.data.total_calories || 0;
+    totalPlayTime.value = res.data.total_play_time || 0;
+
   } catch (e) {
     console.error("유저 정보 로드 실패", e);
 
