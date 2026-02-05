@@ -39,6 +39,23 @@
       <button class="btn-close" @click="handleExit">EXIT</button>
     </header>
 
+    <!-- 오류 경고 배너 -->
+    <transition name="error-slide">
+      <div class="error-alert-bar" v-if="errorDetected">
+        <div class="error-alert-icon">&#9888;</div>
+        <div class="error-alert-content">
+          <div
+            class="error-alert-item"
+            v-for="err in errorList"
+            :key="err.name"
+          >
+            <span class="error-label">{{ err.label }}</span>
+            <span class="error-prob">{{ Math.round(err.prob * 100) }}%</span>
+          </div>
+        </div>
+      </div>
+    </transition>
+
     <!-- 3. Bottom Area: Unified Reps & AI Coach -->
     <footer class="bottom-status-panel glass-panel">
       <!-- Repetition Counter -->
@@ -149,7 +166,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed, watch } from "vue";
+import { ref, shallowRef, markRaw, onMounted, onUnmounted, computed } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import axios from "axios";
 import Swal from "sweetalert2";
@@ -183,6 +200,13 @@ ChartJS.register(
 const router = useRouter();
 const route = useRoute();
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+
+// ============================================================
+// Throttling 설정 (Vue 반응형 업데이트 최적화)
+// ============================================================
+const DATA_UPDATE_INTERVAL = 100;  // Vue 상태 업데이트 간격 (ms)
+let lastDataUpdateTime = 0;
+let pendingData = null;  // 대기 중인 데이터
 
 // -- 운동 설정 데이터 --
 const exerciseConfigs = {
@@ -228,8 +252,23 @@ const hasAIFrame = ref(false);    // AI 프레임 수신 여부
 const stream = ref(null);
 const intervalId = ref(null);
 const timerInterval = ref(null);
-const socket = ref(null);
-const frameImage = new Image();   // Base64 이미지 로딩용
+
+// WebSocket - shallowRef 사용 (내부 프로퍼티는 반응형 추적 안함)
+const socket = shallowRef(null);
+
+// Canvas 렌더링용 Image 객체 - Vue 반응형에서 제외
+let frameImage = null;  // onMounted에서 초기화
+let canvasCtx = null;   // Canvas 2D context 캐싱
+
+// ============================================================
+// 렌더링 최적화 (requestAnimationFrame 기반 큐 관리)
+// ============================================================
+const FRAME_THROTTLE_INTERVAL = 50;  // 50ms 간격 (약 20fps 목표)
+let lastFrameRenderTime = 0;         // 마지막 프레임 렌더링 시간
+let isRendering = false;             // 현재 렌더링 중인지 플래그
+let pendingFrame = null;             // 대기 중인 프레임 (최신 것만 유지)
+let animationFrameId = null;         // requestAnimationFrame ID
+let frameLoopActive = false;         // 프레임 루프 활성화 여부
 
 // 세션 정보 (Session Info)
 const sessionId = ref(null);
@@ -249,11 +288,16 @@ const currentAccuracy = ref(0);
 const leftEMG = ref(0);
 const rightEMG = ref(0);
 
+// 오류 검출 데이터
+const errorDetected = ref(false);
+const errorList = ref([]);  // [{name, prob, label}, ...]
+
 // 차트 데이터 설정 (Chart Data Config)
+// shallowRef 사용: 배열 내부 변경은 추적하지 않고 배열 교체만 추적
 const maxDataPoints = 20;
-const chartLabels = ref(Array(maxDataPoints).fill(""));
-const emgDataPoints = ref(Array(maxDataPoints).fill(0));
-const accDataPoints = ref(Array(maxDataPoints).fill(0));
+const chartLabels = shallowRef(Array(maxDataPoints).fill(""));
+const emgDataPoints = shallowRef(Array(maxDataPoints).fill(0));
+const accDataPoints = shallowRef(Array(maxDataPoints).fill(0));
 
 const chartData = computed(() => ({
   labels: chartLabels.value,
@@ -363,7 +407,10 @@ const startSession = async () => {
       console.log("Session Started:", sessionId.value);
     }
   } catch (e) {
-    console.error("Session Start Error", e);
+    console.error("Session Start Error:", e);
+    // 세션 시작 실패해도 로컬 session_id로 AI/WebSocket 흐름 유지
+    sessionId.value = `fallback_${userId.value}_${Date.now()}`;
+    console.warn("Using fallback session_id:", sessionId.value);
   }
 };
 
@@ -414,143 +461,324 @@ const connectWebSocket = () => {
 
   const wsUrl = `${wsProtocol}://${host}/ws/exercise/${userId.value}`;
   console.log("Connecting to WebSocket:", wsUrl);
-  socket.value = new WebSocket(wsUrl);
 
-  socket.value.onopen = () => {
+  // WebSocket 객체를 markRaw로 감싸서 Vue 반응형 추적 제외
+  const ws = markRaw(new WebSocket(wsUrl));
+  socket.value = ws;
+
+  ws.onopen = () => {
     console.log("WebSocket Connected");
   };
 
-  socket.value.onmessage = (event) => {
+  ws.onmessage = (event) => {
     try {
       const data = JSON.parse(event.data);
 
       // ping 메시지 무시
       if (data.type === "ping") return;
 
-      // 디버깅: 수신 데이터 로그 (프레임 제외)
-      if (data.type === "REALTIME_DATA") {
-        console.log(`[WS] EMG: L=${data.left_emg} R=${data.right_emg}, Acc=${data.accuracy}, Phase=${data.phase}, Frame=${data.frame ? 'YES' : 'NO'}`);
+      // ============================================================
+      // 메시지 타입별 분리 처리 (Redis Direct Read 아키텍처)
+      // - FRAME: 영상 프레임만 (별도 폴링)
+      // - REALTIME_DATA: 수치 데이터만 (별도 폴링)
+      // ============================================================
+
+      // 1. FRAME 타입 메시지 처리 (영상 전용)
+      if (data.type === "FRAME" && data.frame) {
+        const now = performance.now();
+        // requestAnimationFrame 기반 렌더링 (브라우저 갱신 주기에 맞춤)
+        if (now - lastFrameRenderTime >= FRAME_THROTTLE_INTERVAL) {
+          lastFrameRenderTime = now;
+          renderAIFrame(data.frame);
+        } else {
+          // throttle 중이면 최신 프레임만 대기열에 저장 (이전 것 드롭)
+          pendingFrame = data.frame;
+        }
+        return;  // FRAME 처리 후 종료 (데이터 처리 스킵)
       }
 
-      if (data) {
-        // 1. 좌/우 EMG 업데이트
-        if (data.left_emg !== undefined) {
-          leftEMG.value = data.left_emg;
-        }
-        if (data.right_emg !== undefined) {
-          rightEMG.value = data.right_emg;
-        }
+      // 2. REALTIME_DATA 타입 메시지 처리 (수치 데이터 전용)
+      if (data.type === "REALTIME_DATA") {
+        processRealtimeData(data);
+        return;
+      }
 
-        // 2. 평균 EMG 및 정확도 업데이트
-        const avgEmg = data.avg_emg || Math.round((leftEMG.value + rightEMG.value) / 2);
-        const accuracy = data.accuracy !== undefined ? data.accuracy : 0;
-        updateChartData(avgEmg, accuracy);
-
-        // 3. 카운트 업데이트
-        if (data.rep_count !== undefined) {
-          repCount.value = data.rep_count;
-        }
-
-        // 4. 세트 업데이트
-        if (data.set_count !== undefined) {
-          setCheck.value = data.set_count;
-        }
-
-        // 5. 피드백 텍스트 (Phase 기반)
-        if (data.phase && data.phase !== "UNKNOWN") {
-          const phaseText = {
-            "READY": "준비 자세입니다.",
-            "DOWN": "내려가는 중...",
-            "BOTTOM": "최저점! 힘을 주세요!",
-            "UP": "올라오세요!",
-          };
-          feedbackText.value = phaseText[data.phase] || feedbackText.value;
-        }
-
-        if (accuracy < 50) {
-          feedbackText.value = "자세를 조금 더 정확하게 잡아주세요!";
-          isWarn.value = true;
-        } else if (accuracy < 70) {
-          feedbackText.value = "좋아요! 조금 더 자세에 집중하세요.";
-          isWarn.value = false;
-        } else {
-          isWarn.value = false;
-        }
-
-        // 6. AI 프레임 렌더링 (Canvas)
-        if (data.frame) {
+      // 3. 레거시 지원: frame 필드가 포함된 통합 메시지 (하위 호환)
+      if (data.frame) {
+        const now = performance.now();
+        if (now - lastFrameRenderTime >= FRAME_THROTTLE_INTERVAL) {
+          lastFrameRenderTime = now;
           renderAIFrame(data.frame);
+        } else {
+          pendingFrame = data.frame;
         }
+      }
+
+      // 레거시: REALTIME_DATA가 아니어도 EMG/Accuracy 데이터가 있으면 처리
+      if (data.left_emg !== undefined || data.accuracy !== undefined) {
+        processRealtimeData(data);
       }
     } catch (e) {
       console.error("WS Message Parse Error:", e);
     }
   };
 
-  socket.value.onclose = () => {
+  ws.onclose = () => {
     console.log("WebSocket Disconnected. Reconnecting in 3s...");
     setTimeout(() => {
       if (useRealData.value) connectWebSocket();
     }, 3000);
   };
 
-  socket.value.onerror = (err) => {
+  ws.onerror = (err) => {
     console.error("WebSocket Error:", err);
   };
 };
 
-// AI 프레임을 Canvas에 렌더링
-const renderAIFrame = (base64Frame) => {
-  if (!canvasElement.value) return;
+// Throttled 데이터 처리 (Vue 반응형 업데이트 최적화)
+const processRealtimeData = (data) => {
+  const now = performance.now();
 
-  const canvas = canvasElement.value;
-  const ctx = canvas.getContext("2d");
+  // 데이터 저장 (최신 데이터만 유지)
+  pendingData = data;
 
-  // Base64 이미지 로드 및 렌더링
-  frameImage.onload = () => {
-    // Canvas 크기를 이미지 비율에 맞게 조정
-    const containerWidth = window.innerWidth;
-    const containerHeight = window.innerHeight;
-    const imgRatio = frameImage.width / frameImage.height;
-    const containerRatio = containerWidth / containerHeight;
+  // Throttling: 일정 간격 이내면 업데이트 스킵
+  if (now - lastDataUpdateTime < DATA_UPDATE_INTERVAL) {
+    return;
+  }
 
-    let drawWidth, drawHeight;
-    if (imgRatio > containerRatio) {
-      drawHeight = containerHeight;
-      drawWidth = containerHeight * imgRatio;
-    } else {
-      drawWidth = containerWidth;
-      drawHeight = containerWidth / imgRatio;
-    }
-
-    canvas.width = containerWidth;
-    canvas.height = containerHeight;
-
-    // 중앙 정렬하여 그리기
-    const offsetX = (containerWidth - drawWidth) / 2;
-    const offsetY = (containerHeight - drawHeight) / 2;
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(frameImage, offsetX, offsetY, drawWidth, drawHeight);
-
-    // AI 프레임 수신 표시
-    if (!hasAIFrame.value) {
-      hasAIFrame.value = true;
-      console.log("[Canvas] AI frame rendering started");
-    }
-  };
-
-  frameImage.src = `data:image/jpeg;base64,${base64Frame}`;
+  // Vue 상태 업데이트 수행
+  lastDataUpdateTime = now;
+  applyDataToVueState(pendingData);
+  pendingData = null;
 };
 
+// 실제 Vue 상태 업데이트 (배치 처리)
+const applyDataToVueState = (data) => {
+  // 1. 좌/우 EMG 업데이트
+  if (data.left_emg !== undefined) {
+    leftEMG.value = data.left_emg;
+  }
+  if (data.right_emg !== undefined) {
+    rightEMG.value = data.right_emg;
+  }
+
+  // 2. 평균 EMG 및 정확도 업데이트
+  const avgEmg = data.avg_emg || Math.round((data.left_emg + data.right_emg) / 2);
+  const accuracy = data.accuracy !== undefined ? data.accuracy : 0;
+
+  currentEMG.value = avgEmg;
+  currentAccuracy.value = accuracy;
+
+  // 3. 차트 데이터 업데이트 (새 배열로 교체 - shallowRef 트리거)
+  const newEmgData = [...emgDataPoints.value.slice(1), avgEmg];
+  const newAccData = [...accDataPoints.value.slice(1), accuracy];
+  emgDataPoints.value = newEmgData;
+  accDataPoints.value = newAccData;
+
+  // 4. 카운트 업데이트
+  if (data.rep_count !== undefined) {
+    repCount.value = data.rep_count;
+  }
+
+  // 5. 세트 업데이트
+  if (data.set_count !== undefined) {
+    setCheck.value = data.set_count;
+  }
+
+  // 6. LSTM 오류 검출 결과 처리 (Phase 기반 필터링)
+  const errorLabels = {
+    elbow_forward: "팔꿈치가 앞으로 나갑니다",
+    body_swing: "몸 반동을 줄이세요",
+    knee_valgus: "무릎이 안쪽으로 모입니다",
+    depth_shallow: "더 깊이 앉으세요",
+    weight_shift: "좌우 균형을 맞추세요",
+  };
+
+  // Phase 기반 오류 필터: READY/UNKNOWN에서는 오류 표시 안 함
+  const currentPhase = data.phase || "UNKNOWN";
+  const isActivePhase = !["READY", "UNKNOWN"].includes(currentPhase);
+
+  if (data.errors && isActivePhase) {
+    const detected = [];
+    const ERROR_THRESHOLD = 0.65;
+    for (const [name, prob] of Object.entries(data.errors)) {
+      if (prob > ERROR_THRESHOLD) {
+        detected.push({ name, prob, label: errorLabels[name] || name });
+      }
+    }
+    errorDetected.value = detected.length > 0;
+    errorList.value = detected;
+
+    // 오류가 있으면 가장 확률 높은 오류를 피드백으로
+    if (detected.length > 0) {
+      const top = detected.sort((a, b) => b.prob - a.prob)[0];
+      feedbackText.value = top.label;
+      isWarn.value = true;
+      return;  // 오류 피드백 우선
+    }
+  } else if (!isActivePhase) {
+    // READY/UNKNOWN에서는 오류 상태 초기화
+    errorDetected.value = false;
+    errorList.value = [];
+  }
+
+  // 7. 피드백 텍스트 (Phase 기반, 오류 없을 때)
+  if (data.phase && data.phase !== "UNKNOWN") {
+    const phaseText = {
+      "READY": "준비 자세입니다.",
+      "DOWN": "내려가는 중...",
+      "BOTTOM": "최저점! 힘을 주세요!",
+      "UP": "올라오세요!",
+    };
+    feedbackText.value = phaseText[data.phase] || feedbackText.value;
+  }
+
+  // 8. 경고 상태 업데이트
+  if (accuracy < 50) {
+    feedbackText.value = "자세를 조금 더 정확하게 잡아주세요!";
+    isWarn.value = true;
+  } else if (accuracy < 70) {
+    feedbackText.value = "좋아요! 조금 더 자세에 집중하세요.";
+    isWarn.value = false;
+  } else {
+    isWarn.value = false;
+  }
+};
+
+// ============================================================
+// AI 프레임 렌더링 (Drop-frame + requestAnimationFrame 최적화)
+// ============================================================
+
+// 실제 Canvas 그리기 작업 (requestAnimationFrame 내에서 호출)
+const drawFrameToCanvas = () => {
+  if (!pendingFrame || !canvasElement.value || !frameImage) {
+    isRendering = false;
+    return;
+  }
+
+  // Canvas context 캐싱
+  if (!canvasCtx) {
+    canvasCtx = canvasElement.value.getContext("2d", { alpha: false });
+  }
+
+  const canvas = canvasElement.value;
+  const ctx = canvasCtx;
+
+  // 이미지 로드 완료 핸들러
+  frameImage.onload = () => {
+    // 브라우저 갱신 주기에 맞춰 그리기
+    animationFrameId = requestAnimationFrame(() => {
+      const containerWidth = window.innerWidth;
+      const containerHeight = window.innerHeight;
+      const imgRatio = frameImage.width / frameImage.height;
+      const containerRatio = containerWidth / containerHeight;
+
+      let drawWidth, drawHeight;
+      if (imgRatio > containerRatio) {
+        drawHeight = containerHeight;
+        drawWidth = containerHeight * imgRatio;
+      } else {
+        drawWidth = containerWidth;
+        drawHeight = containerWidth / imgRatio;
+      }
+
+      // Canvas 크기 업데이트 (변경 시에만)
+      if (canvas.width !== containerWidth || canvas.height !== containerHeight) {
+        canvas.width = containerWidth;
+        canvas.height = containerHeight;
+      }
+
+      // 중앙 정렬하여 그리기
+      const offsetX = (containerWidth - drawWidth) / 2;
+      const offsetY = (containerHeight - drawHeight) / 2;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(frameImage, offsetX, offsetY, drawWidth, drawHeight);
+
+      // AI 프레임 수신 표시 (한 번만)
+      if (!hasAIFrame.value) {
+        hasAIFrame.value = true;
+        console.log("[Canvas] AI frame rendering started (optimized)");
+      }
+
+      // 렌더링 완료 - 다음 프레임 처리 가능
+      isRendering = false;
+
+      // 대기 중인 새 프레임이 있으면 즉시 처리
+      if (pendingFrame) {
+        const nextFrame = pendingFrame;
+        pendingFrame = null;
+        renderAIFrame(nextFrame);
+      }
+    });
+  };
+
+  // 에러 핸들러
+  frameImage.onerror = () => {
+    isRendering = false;
+    pendingFrame = null;
+  };
+
+  // 현재 대기 중인 프레임 로드
+  const currentFrame = pendingFrame;
+  pendingFrame = null;  // 처리 시작했으므로 대기열 비우기
+  frameImage.src = `data:image/jpeg;base64,${currentFrame}`;
+};
+
+// AI 프레임을 Canvas에 렌더링 (Drop-frame 로직)
+const renderAIFrame = (base64Frame) => {
+  // Canvas나 Image가 없으면 스킵
+  if (!canvasElement.value || !frameImage) return;
+
+  // ============================================================
+  // Drop-frame 로직: 최신 프레임만 대기열에 저장
+  // - 대기열에는 항상 최신 프레임 1개만 유지 (이전 것은 버림)
+  // - frameRenderLoop가 자동으로 대기열에서 가져와 렌더링
+  // ============================================================
+  pendingFrame = base64Frame;
+
+  // 프레임 루프가 아직 시작되지 않았으면 시작
+  if (!frameLoopActive) {
+    frameLoopActive = true;
+    frameRenderLoop();
+  }
+};
+
+// ============================================================
+// requestAnimationFrame 기반 프레임 렌더링 루프
+// - 브라우저 갱신 주기(60fps)에 맞춰 자동 실행
+// - 대기 중인 프레임이 있으면 렌더링
+// - 없으면 다음 프레임까지 대기
+// ============================================================
+const frameRenderLoop = () => {
+  if (!frameLoopActive) return;
+
+  // 다음 프레임 예약
+  animationFrameId = requestAnimationFrame(() => {
+    const now = performance.now();
+
+    // Throttle 간격 체크 + 대기 프레임 확인 + 렌더링 중 아님
+    if (pendingFrame && !isRendering && (now - lastFrameRenderTime >= FRAME_THROTTLE_INTERVAL)) {
+      lastFrameRenderTime = now;
+      drawFrameToCanvas();
+    }
+
+    // 루프 계속
+    frameRenderLoop();
+  });
+};
+
+// 차트 데이터 업데이트 (폴백 모드용)
 const updateChartData = (emg, acc) => {
   currentEMG.value = emg;
   currentAccuracy.value = acc;
 
-  emgDataPoints.value.push(emg);
-  emgDataPoints.value.shift();
-  accDataPoints.value.push(acc);
-  accDataPoints.value.shift();
+  // shallowRef이므로 새 배열로 교체해야 반응성 트리거
+  const newEmgData = [...emgDataPoints.value.slice(1), emg];
+  const newAccData = [...accDataPoints.value.slice(1), acc];
+  emgDataPoints.value = newEmgData;
+  accDataPoints.value = newAccData;
 };
 
 // AI 데이터 시뮬레이션 (Fallback)
@@ -605,6 +833,9 @@ onMounted(async () => {
   userId.value = await getUserId();
   await startSession();
 
+  // Canvas 렌더링용 Image 객체 초기화 (markRaw로 Vue 반응형 제외)
+  frameImage = markRaw(new Image());
+
   // AI 모드: 웹캠은 AI가 사용, 프론트는 AI 프레임만 수신
   // 폴백 모드: 로컬 웹캠 사용
   if (useRealData.value) {
@@ -637,8 +868,26 @@ onUnmounted(() => {
   if (intervalId.value) clearInterval(intervalId.value);
   if (timerInterval.value) clearInterval(timerInterval.value);
   if (socket.value) {
+    // WebSocket 이벤트 핸들러 정리 후 닫기
+    socket.value.onclose = null;
+    socket.value.onerror = null;
+    socket.value.onmessage = null;
     socket.value.close();
   }
+
+  // Canvas 및 Image 객체 정리
+  frameImage = null;
+  canvasCtx = null;
+  pendingData = null;
+
+  // 렌더링 최적화 리소스 정리
+  frameLoopActive = false;  // 프레임 루프 중지
+  if (animationFrameId) {
+    cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+  isRendering = false;
+  pendingFrame = null;
 });
 </script>
 
@@ -1105,5 +1354,68 @@ onUnmounted(() => {
   .bottom-status-panel {
     max-width: 90vw;
   }
+}
+
+/* ============================================================ */
+/* 오류 경고 배너 */
+/* ============================================================ */
+.error-alert-bar {
+  position: fixed;
+  top: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  background: rgba(220, 38, 38, 0.85);
+  border: 1px solid rgba(248, 113, 113, 0.6);
+  border-radius: 12px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 20px rgba(220, 38, 38, 0.4);
+  min-width: 280px;
+  max-width: 520px;
+}
+
+.error-alert-icon {
+  font-size: 1.5rem;
+  color: #fbbf24;
+  flex-shrink: 0;
+}
+
+.error-alert-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.error-alert-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.error-alert-item .error-label {
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.error-alert-item .error-prob {
+  color: #fca5a5;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+/* slide transition */
+.error-slide-enter-active,
+.error-slide-leave-active {
+  transition: all 0.3s ease;
+}
+.error-slide-enter-from,
+.error-slide-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-20px);
 }
 </style>

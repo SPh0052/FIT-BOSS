@@ -49,6 +49,8 @@ EXERCISE_CONFIG = {
             "hip_not_too_back": 10,     # 엉덩이 뒤로
             "feet_grounded": 15,        # 발 들림
             "knee_tracking": 15,        # 무릎 안쪽 모임
+            "depth_too_shallow": 15,    # LSTM: 스쿼트 깊이 부족
+            "weight_imbalance": 10,     # LSTM: 좌우 불균형
         }
     },
     "dumbbell_curl": {
