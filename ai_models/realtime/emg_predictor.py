@@ -11,6 +11,7 @@
 
 import os
 import sys
+import json
 import numpy as np
 import torch
 import torch.nn as nn
@@ -157,14 +158,46 @@ def compute_distance(p1: np.ndarray, p2: np.ndarray) -> float:
 class BaseEMGPredictor(ABC):
     """EMG 예측기 베이스 클래스"""
 
-    def __init__(self, model_path: str, seq_len: int = SEQ_LEN):
+    def __init__(self, model_path: str, scale_params_path: str = None, seq_len: int = SEQ_LEN):
         self.seq_len = seq_len
         self.device = DEVICE
         self.model = None
         self.feature_buffer = deque(maxlen=seq_len)
         self.angles_history = deque(maxlen=3)
 
+        # scale_params (Z-score 정규화 파라미터)
+        self.feature_mean = None
+        self.feature_std = None
+        self._load_scale_params(scale_params_path)
+
         self._load_model(model_path)
+
+    def _load_scale_params(self, scale_params_path: str):
+        """학습 시 사용된 피처 정규화 파라미터 로드"""
+        if scale_params_path is None or not os.path.exists(scale_params_path):
+            if scale_params_path:
+                print(f"[EMG] Scale params not found: {scale_params_path}")
+            return
+
+        try:
+            with open(scale_params_path, 'r') as f:
+                params = json.load(f)
+
+            # 키 이름이 파일마다 다를 수 있음 (feature_means vs feature_mean)
+            means = params.get('feature_means') or params.get('feature_mean')
+            stds = params.get('feature_stds') or params.get('feature_std')
+
+            if means and stds:
+                self.feature_mean = np.array(means, dtype=np.float32)
+                self.feature_std = np.array(stds, dtype=np.float32)
+                # std가 0인 경우 방지
+                self.feature_std = np.maximum(self.feature_std, 1e-8)
+                print(f"[EMG] Scale params loaded: {os.path.basename(scale_params_path)} "
+                      f"(dim={len(means)})")
+            else:
+                print(f"[EMG] Scale params missing mean/std keys in {scale_params_path}")
+        except Exception as e:
+            print(f"[EMG] Failed to load scale params: {e}")
 
     @abstractmethod
     def _load_model(self, model_path: str):
@@ -181,6 +214,12 @@ class BaseEMGPredictor(ABC):
         """타겟 근육 EMG 추출 (서브클래스에서 구현)"""
         pass
 
+    def _normalize_features(self, features: np.ndarray) -> np.ndarray:
+        """Z-score 정규화 적용"""
+        if self.feature_mean is not None and self.feature_std is not None:
+            return (features - self.feature_mean) / self.feature_std
+        return features
+
     def predict(self, joints: Dict[str, np.ndarray]) -> Tuple[int, int]:
         """
         근활성도 예측
@@ -192,9 +231,16 @@ class BaseEMGPredictor(ABC):
             (left_emg, right_emg) 튜플 (0-100)
         """
         features = self.extract_features(joints)
+
+        # scale_params 정규화 적용
+        features = self._normalize_features(features)
+
         self.feature_buffer.append(features)
 
         if len(self.feature_buffer) < self.seq_len:
+            return 0, 0
+
+        if self.model is None:
             return 0, 0
 
         seq = np.array(list(self.feature_buffer))[-self.seq_len:]
@@ -234,7 +280,8 @@ class DumbbellCurlEMGPredictor(BaseEMGPredictor):
         model_path = os.path.join(model_dir, "best_bicep_3d.pth")
         if not os.path.exists(model_path):
             model_path = os.path.join(model_dir, "final_bicep_3d.pth")
-        super().__init__(model_path)
+        scale_path = os.path.join(model_dir, "scale_params_3d.json")
+        super().__init__(model_path, scale_params_path=scale_path)
 
     def _load_model(self, model_path: str):
         if not os.path.exists(model_path):
@@ -369,7 +416,8 @@ class SquatEMGPredictor(BaseEMGPredictor):
         model_path = os.path.join(model_dir, "best_lower_motion.pth")
         if not os.path.exists(model_path):
             model_path = os.path.join(model_dir, "final_lower_motion.pth")
-        super().__init__(model_path)
+        scale_path = os.path.join(model_dir, "scale_params_motion.json")
+        super().__init__(model_path, scale_params_path=scale_path)
 
     def _load_model(self, model_path: str):
         if not os.path.exists(model_path):
@@ -510,7 +558,8 @@ class SideLungeEMGPredictor(BaseEMGPredictor):
         model_path = os.path.join(model_dir, "best_sidelunge_motion.pth")
         if not os.path.exists(model_path):
             model_path = os.path.join(model_dir, "final_sidelunge_motion.pth")
-        super().__init__(model_path)
+        scale_path = os.path.join(model_dir, "scale_params_motion.json")
+        super().__init__(model_path, scale_params_path=scale_path)
 
     def _load_model(self, model_path: str):
         if not os.path.exists(model_path):

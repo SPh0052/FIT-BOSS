@@ -107,55 +107,203 @@ class SetCompleteReq(BaseModel):
 @router.websocket("/ws/exercise/{user_id}")
 async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
     """
-    [WebSocket] 실시간 운동 데이터 스트리밍
+    [WebSocket] 실시간 운동 데이터 스트리밍 (Redis Direct Read 아키텍처)
 
-    - 프론트엔드: AI 데이터 실시간 수신 (manager.broadcast_to_user)
-    - Unity: Redis Pub/Sub 구독 (SET_COMPLETE 등)
+    분리된 비동기 태스크:
+    1. frame_poller: Redis에서 최신 프레임 폴링 (GETDEL) → 영상 전송
+    2. data_poller: Redis에서 최신 데이터 폴링 → 수치 데이터 전송
+    3. pubsub_listener: Redis Pub/Sub 구독 → Unity SET_COMPLETE 등
+    4. keepalive: WebSocket 연결 유지
 
-    두 가지 모드를 동시 지원하기 위해:
-    1. connection_manager에 사용자 연결 등록
-    2. Redis Pub/Sub도 구독하여 Unity 메시지 전달
+    AI가 Redis에 직접 쓴 데이터를 백엔드가 폴링하여 브로드캐스트
     """
-    # 사용자 연결 등록 (프론트엔드 실시간 데이터용)
+    # 사용자 연결 등록
     await manager.connect_user(websocket, user_id)
     print(f"[WebSocket] Connected: user_id={user_id}")
 
-    try:
-        # Redis Pub/Sub 구독 (Unity 메시지 및 세트 완료 알림용)
-        print(f"[WebSocket] Subscribing to Redis for user {user_id}...")
+    # 폴링 간격 설정 (ms → seconds)
+    FRAME_POLL_INTERVAL = 0.033  # ~30fps (프레임 폴링)
+    DATA_POLL_INTERVAL = 0.1     # 10Hz (데이터 폴링)
 
-        # 비동기 Redis 구독과 WebSocket keep-alive를 동시 처리
-        async def redis_listener():
+    # 마지막 데이터 인덱스 추적 (중복 전송 방지)
+    last_data_index = 0
+
+    try:
+        # ============================================================
+        # Task 1: 프레임 폴링 (Redis GET+DEL → WebSocket)
+        # ============================================================
+        async def frame_poller():
+            nonlocal last_data_index
+            frame_count = 0
+            poll_count = 0
+            try:
+                while True:
+                    # Redis에서 최신 프레임 가져오기 (가져온 후 삭제)
+                    frame_data = await realtime_service.get_and_delete_latest_frame(user_id)
+                    poll_count += 1
+
+                    if frame_data:
+                        frame_count += 1
+                        frame_str = frame_data.get("frame")
+                        frame_len = len(frame_str) if frame_str else 0
+
+                        # 프레임만 별도 전송 (데이터와 분리)
+                        await websocket.send_json({
+                            "type": "FRAME",
+                            "frame": frame_str,
+                            "timestamp": frame_data.get("timestamp")
+                        })
+
+                        if frame_count == 1:
+                            print(f"[WebSocket] First frame sent to user {user_id} (base64 len={frame_len})")
+                        if frame_count % 100 == 0:
+                            print(f"[WebSocket] Sent {frame_count} frames to user {user_id}")
+                    else:
+                        # 10초마다 프레임 없음 진단 로그
+                        if poll_count % 300 == 0:
+                            # Redis에 프레임 키가 존재하는지 직접 확인
+                            key = f"exercise:frame:{user_id}"
+                            exists = await realtime_service.redis.exists(key)
+                            print(f"[WebSocket] Frame poller: {frame_count} frames sent in {poll_count} polls. "
+                                  f"Redis key '{key}' exists={exists}")
+
+                    await asyncio.sleep(FRAME_POLL_INTERVAL)
+
+            except asyncio.CancelledError:
+                print(f"[WebSocket] Frame poller cancelled for user {user_id} (sent {frame_count} frames)")
+            except Exception as e:
+                print(f"[WebSocket] Frame poller error: {e}")
+                import traceback
+                traceback.print_exc()
+
+        # ============================================================
+        # Task 2: 데이터 폴링 (Redis LRANGE → WebSocket)
+        # ============================================================
+        async def data_poller():
+            nonlocal last_data_index
+            data_count = 0
+            cached_session_id = None  # 세션 ID 캐시 (Redis active_session 없어도 동작)
+            try:
+                while True:
+                    session_id = cached_session_id
+
+                    # 활성 세션 확인 (캐시 없을 때만)
+                    if not session_id:
+                        session = await realtime_service.get_active_session(user_id)
+                        if session:
+                            session_id = session.get("session_id")
+                            cached_session_id = session_id
+                        else:
+                            # 폴백: Redis에서 exercise:data:{user_id}:* 키 직접 탐색
+                            try:
+                                keys = await realtime_service.redis.keys(f"exercise:data:{user_id}:*")
+                                if keys:
+                                    # 가장 최근 키에서 session_id 추출
+                                    key = keys[-1]
+                                    session_id = key.split(":")[-1]
+                                    cached_session_id = session_id
+                                    print(f"[WebSocket] Discovered session_id from data key: {session_id}")
+                            except Exception:
+                                pass
+
+                    if session_id:
+                        # 새로운 데이터만 가져오기 (last_data_index 이후)
+                        current_count = await realtime_service.get_metrics_count(user_id, session_id)
+
+                        if current_count > last_data_index:
+                            # 새로운 데이터만 가져오기
+                            new_data_raw = await realtime_service.redis.lrange(
+                                f"exercise:data:{user_id}:{session_id}",
+                                last_data_index,
+                                current_count - 1
+                            )
+
+                            for data_str in new_data_raw:
+                                try:
+                                    data = json.loads(data_str)
+                                    avg_emg = (data.get("left_emg", 0) + data.get("right_emg", 0)) // 2
+
+                                    ws_msg = {
+                                        "type": "REALTIME_DATA",
+                                        "left_emg": data.get("left_emg", 0),
+                                        "right_emg": data.get("right_emg", 0),
+                                        "avg_emg": avg_emg,
+                                        "accuracy": data.get("accuracy", 0),
+                                        "rep_count": data.get("rep_count", 0),
+                                        "set_count": data.get("set_count", 1),
+                                        "phase": data.get("phase", "UNKNOWN"),
+                                        "timestamp": data.get("timestamp"),
+                                    }
+                                    # 오류 정보 전달 (있으면)
+                                    if "errors" in data:
+                                        ws_msg["errors"] = data["errors"]
+                                        ws_msg["error_detected"] = data.get("error_detected", False)
+                                    await websocket.send_json(ws_msg)
+                                    data_count += 1
+                                except json.JSONDecodeError:
+                                    continue
+
+                            last_data_index = current_count
+
+                            if data_count == 1:
+                                print(f"[WebSocket] First data sent to user {user_id}")
+
+                    await asyncio.sleep(DATA_POLL_INTERVAL)
+
+            except asyncio.CancelledError:
+                print(f"[WebSocket] Data poller cancelled for user {user_id}")
+            except Exception as e:
+                print(f"[WebSocket] Data poller error: {e}")
+
+        # ============================================================
+        # Task 3: Redis Pub/Sub 구독 (Unity SET_COMPLETE 등)
+        # ============================================================
+        async def pubsub_listener():
             try:
                 async for data in realtime_service.subscribe_exercise_data(user_id):
-                    print(f"[WebSocket] Redis data to client: {data}")
+                    print(f"[WebSocket] Pub/Sub data to client: {data}")
                     await websocket.send_json(data)
+            except asyncio.CancelledError:
+                print(f"[WebSocket] Pub/Sub listener cancelled for user {user_id}")
             except Exception as e:
-                print(f"[WebSocket] Redis listener error: {e}")
+                print(f"[WebSocket] Pub/Sub listener error: {e}")
 
-        # Redis 리스너를 백그라운드 태스크로 실행
-        redis_task = asyncio.create_task(redis_listener())
-
-        # WebSocket 연결 유지 (클라이언트 메시지 대기)
-        while True:
+        # ============================================================
+        # Task 4: WebSocket Keep-alive
+        # ============================================================
+        async def keepalive():
             try:
-                # 클라이언트로부터 메시지 대기 (ping/pong 또는 기타)
-                data = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
-                print(f"[WebSocket] Received from client: {data}")
-            except asyncio.TimeoutError:
-                # 타임아웃 시 ping 전송하여 연결 유지 확인
-                try:
-                    await websocket.send_json({"type": "ping"})
-                except Exception:
-                    break
+                while True:
+                    try:
+                        data = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
+                        print(f"[WebSocket] Received from client: {data}")
+                    except asyncio.TimeoutError:
+                        try:
+                            await websocket.send_json({"type": "ping"})
+                        except Exception:
+                            break
+            except asyncio.CancelledError:
+                pass
             except WebSocketDisconnect:
-                break
+                pass
             except Exception as e:
-                print(f"[WebSocket] Receive error: {e}")
-                break
+                print(f"[WebSocket] Keepalive error: {e}")
 
-        # Redis 태스크 정리
-        redis_task.cancel()
+        # 모든 태스크 시작
+        frame_task = asyncio.create_task(frame_poller())
+        data_task = asyncio.create_task(data_poller())
+        pubsub_task = asyncio.create_task(pubsub_listener())
+        keepalive_task = asyncio.create_task(keepalive())
+
+        print(f"[WebSocket] Started all polling tasks for user {user_id}")
+
+        # keepalive가 종료될 때까지 대기 (연결 종료 시)
+        await keepalive_task
+
+        # 모든 태스크 정리
+        frame_task.cancel()
+        data_task.cancel()
+        pubsub_task.cancel()
 
     except WebSocketDisconnect:
         print(f"[WebSocket] Disconnected: user_id={user_id}")
@@ -180,6 +328,7 @@ async def start_exercise_session(req: SessionStartReq):
 
     - 게임 시작 시 호출 (Unity가 game/start 후 log_id를 받아서 호출)
     - session_id = log_id (문자열 변환), 없으면 UUID 생성
+    - Redis 저장 실패해도 session_id는 반환 (AI/WebSocket 흐름 유지)
     """
     # log_id가 있으면 사용, 없으면 UUID 생성
     if req.log_id:
@@ -193,17 +342,14 @@ async def start_exercise_session(req: SessionStartReq):
         sports_id=req.sports_id
     )
 
-    if success:
-        return SessionStartRes(
-            success=True,
-            session_id=session_id,
-            message="세션이 시작되었습니다."
-        )
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="세션 시작 실패"
-        )
+    if not success:
+        print(f"[Session Start] WARNING: Redis 세션 저장 실패 (user={req.user_id}), session_id는 반환")
+
+    return SessionStartRes(
+        success=True,
+        session_id=session_id,
+        message="세션이 시작되었습니다."
+    )
 
 
 @router.post("/api/v1/realtime/session/end", response_model=SessionEndRes)
@@ -308,15 +454,23 @@ async def receive_realtime_data(req: RealtimeDataReq):
 @router.post("/api/v1/realtime/frontend-data", response_model=RealtimeDataRes)
 async def receive_frontend_data(req: FrontendDataReq):
     """
-    [프론트엔드용] 매 프레임 실시간 데이터 수신
+    [DEPRECATED] AI → Redis Direct Write로 전환됨
 
-    - AI에서 약 15fps로 전송
-    - 프론트엔드 막대그래프 + 영상 프레임 업데이트용
-    - WebSocket으로 프론트엔드에 브로드캐스트 (DB 저장 없음)
+    새로운 아키텍처:
+    - AI가 Redis에 직접 쓰기 (SET exercise:frame:{user_id}, RPUSH exercise:data:...)
+    - 백엔드는 Redis 폴링 후 WebSocket 브로드캐스트
+
+    이 엔드포인트는 하위 호환성을 위해 유지되지만,
+    신규 AI 프로세스는 Redis Direct Write를 사용합니다.
     """
     avg_emg = (req.left_emg + req.right_emg) // 2
+    timestamp = req.timestamp or datetime.now().isoformat()
 
-    # 세션 데이터 누적 (평균 계산용 - 세션 종료 시 DB 저장)
+    # ============================================================
+    # 트랙 2 (데이터): 모든 지표 누적 저장 (RPUSH)
+    # - 세션 종료 시 평균 계산에 사용
+    # - 절대 유실되지 않음
+    # ============================================================
     await realtime_service.accumulate_frontend_data(
         user_id=req.user_id,
         session_id=req.session_id,
@@ -325,7 +479,20 @@ async def receive_frontend_data(req: FrontendDataReq):
         rep_count=req.rep_count
     )
 
-    # WebSocket으로 프론트엔드에 브로드캐스트 (프레임 포함)
+    # ============================================================
+    # 트랙 1 (영상): 최신 프레임만 유지 (SET)
+    # - 지연 방지를 위해 이전 프레임 덮어쓰기
+    # ============================================================
+    if req.frame:
+        await realtime_service.set_latest_frame(
+            user_id=req.user_id,
+            frame_data=req.frame,
+            timestamp=timestamp
+        )
+
+    # ============================================================
+    # WebSocket 브로드캐스트 (프론트엔드 실시간 업데이트)
+    # ============================================================
     broadcast_data = {
         "type": "REALTIME_DATA",
         "left_emg": req.left_emg,
@@ -335,10 +502,10 @@ async def receive_frontend_data(req: FrontendDataReq):
         "rep_count": req.rep_count,
         "set_count": req.set_count,
         "phase": req.phase,
-        "timestamp": req.timestamp or datetime.now().isoformat()
+        "timestamp": timestamp
     }
 
-    # 프레임이 있으면 포함
+    # 프레임이 있으면 포함 (WebSocket으로 직접 전송)
     if req.frame:
         broadcast_data["frame"] = req.frame
 
@@ -399,6 +566,40 @@ async def get_active_session(user_id: int):
     if session:
         return {"active": True, "session": session}
     return {"active": False, "session": None}
+
+
+@router.get("/api/v1/realtime/debug/frame/{user_id}")
+async def debug_frame_status(user_id: int):
+    """[진단] Redis 프레임 데이터 존재 여부 확인"""
+    frame_key = f"exercise:frame:{user_id}"
+    try:
+        exists = await realtime_service.redis.exists(frame_key)
+        data_len = 0
+        frame_preview = None
+        if exists:
+            raw = await realtime_service.redis.get(frame_key)
+            data_len = len(raw) if raw else 0
+            if raw:
+                parsed = json.loads(raw)
+                frame_b64 = parsed.get("frame", "")
+                frame_preview = f"base64 len={len(frame_b64)}" if frame_b64 else "frame=null"
+
+        # 데이터 키도 확인
+        data_keys = await realtime_service.redis.keys(f"exercise:data:{user_id}:*")
+        data_counts = {}
+        for dk in data_keys:
+            cnt = await realtime_service.redis.llen(dk)
+            data_counts[dk] = cnt
+
+        return {
+            "frame_key": frame_key,
+            "frame_exists": bool(exists),
+            "frame_raw_len": data_len,
+            "frame_preview": frame_preview,
+            "data_keys": data_counts,
+        }
+    except Exception as e:
+        return {"error": str(e)}
 
 
 # ========== AI 추론 프로세스 관리 ==========
