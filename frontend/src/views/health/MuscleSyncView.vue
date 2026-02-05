@@ -89,7 +89,7 @@
                                 </div>
                                 <div class="instruction-box-light mb-3 p-3 rounded-4 shadow-sm border">
                                     <div class="d-flex align-items-center mb-2">
-                                        <span class="badge bg-primary bg-gradient me-2 fs-6">2</span>
+                                        <span class="badge bg-success bg-gradient me-2 fs-6">2</span>
                                         <strong class="text-dark-blue fs-5">Active (-) 센서</strong>
                                     </div>
                                     <p class="mb-0 opacity-90 fw-medium">1번에서 <strong class="text-blue fw-bold">바로 옆
@@ -181,6 +181,8 @@
                                         </div>
                                     </div>
 
+
+
                                 </div>
                             </div>
                         </div>
@@ -191,70 +193,95 @@
                         </button>
                     </div>
 
-                    <div v-if="currentStep === 4" class="step-content animate-fade text-center pt-4">
-                        <div class="quest-badge-light mb-4 shadow-sm fw-bold">🎯 TRAINING QUEST STARTED</div>
-                        <h2 class="display-4 fw-bold mb-3 text-dark-blue">덤벨 컬 <span
-                                class="gradient-text-pink">10회</span> 수행</h2>
+                    <div v-if="currentStep === 4" class="step-content animate-fade pt-4">
+                        <div class="text-center mb-4">
+                            <div class="quest-badge-light mb-3 shadow-sm fw-bold mx-auto">🎯 TRAINING QUEST STARTED</div>
+                            <h2 class="display-5 fw-bold text-dark-blue">덤벨 컬 <span
+                                    class="gradient-text-pink">10회</span> 수행</h2>
+                        </div>
 
-                        <p class="fs-5 mb-5 fw-medium transition-all"
-                            :class="isFlexing ? 'text-pink fw-bold' : 'opacity-75'">
-                            {{ isFlexing ? "🔥 힘이 들어오고 있습니다!" : "근육을 수축하여 그래프를 올리세요." }}
-                        </p>
-
-                        <div
-                            class="counter-container-light mb-5 position-relative mx-auto bg-white-50 shadow-sm rounded-circle">
-                            <svg class="circular-progress" viewBox="0 0 100 100">
-                                <defs>
-                                    <linearGradient id="gauge-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                        <stop offset="0%" stop-color="#2575fc" />
-                                        <stop offset="100%" stop-color="#ff0080" />
-                                    </linearGradient>
-                                </defs>
-                                <circle class="bg-ring" cx="50" cy="50" r="45" stroke="#f0f0f0" stroke-width="8"
-                                    fill="none"></circle>
-
-                                <circle class="progress-ring" cx="50" cy="50" r="45" stroke="url(#gauge-gradient)"
-                                    stroke-width="8" fill="none" stroke-linecap="round"
-                                    style="transition: stroke-dashoffset 0.4s ease;" :style="{
-                                        strokeDasharray: '283',
-                                        strokeDashoffset: 283 - (283 * currentReps / 10)
-                                    }"></circle>
-                            </svg>
-                            <div class="counter-content">
-                                <span class="count gradient-text-blue">{{ currentReps }}</span>
-                                <span class="total">/ 10</span>
-                                <div class="mt-2 small opacity-75 fw-bold">REPS</div>
+                        <div class="row justify-content-center align-items-center">
+                            <!-- 왼쪽: 카메라 (상반신 전체용, 세로로 길게) -->
+                            <div class="col-lg-5 mb-4 mb-lg-0">
+                                <div class="camera-monitor-vertical position-relative rounded-4 overflow-hidden shadow-sm border border-light-blue bg-black mx-auto" 
+                                     style="height: 500px; max-width: 100%;">
+                                    <video id="depth-camera" autoplay playsinline muted class="w-100 h-100 object-fit-cover"></video>
+                                    
+                                    <div class="position-absolute top-0 start-0 m-3 badge bg-dark text-white opacity-75 fs-6">
+                                        <i class="bi bi-camera-video-fill me-1"></i> CAM ON
+                                    </div>
+                                    
+                                    <!-- 가이드 라인 (선택사항) -->
+                                    <div class="position-absolute top-50 start-50 translate-middle w-75 border-top border-white opacity-25"></div>
+                                    <div class="position-absolute top-0 start-50 h-100 border-start border-white opacity-25"></div>
+                                </div>
+                                <p class="text-center mt-2 small opacity-75 fw-medium">상반신이 화면에 꽉 차게 서주세요</p>
                             </div>
-                        </div>
 
-                        <div
-                            class="learning-status-light mb-5 p-3 rounded-pill bg-white shadow-sm d-inline-flex align-items-center gap-3 border-light-blue mx-auto">
-                            <div v-if="currentReps < 10" class="spinner-border text-primary spinner-sm" role="status">
+                            <!-- 오른쪽: 카운터 및 진행 상태 -->
+                            <div class="col-lg-7 text-center">
+                                <p class="fs-4 mb-5 fw-medium transition-all"
+                                    :class="isFlexing ? 'text-pink fw-bold' : 'opacity-75'">
+                                    {{ isFlexing ? "🔥 힘이 들어오고 있습니다!" : "근육을 수축하여 그래프를 올리세요." }}
+                                </p>
+
+                                <div
+                                    class="counter-container-light mb-5 position-relative mx-auto bg-white-50 shadow-sm rounded-circle">
+                                    <svg class="circular-progress" viewBox="0 0 100 100">
+                                        <defs>
+                                            <linearGradient id="gauge-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                                                <stop offset="0%" stop-color="#2575fc" />
+                                                <stop offset="100%" stop-color="#ff0080" />
+                                            </linearGradient>
+                                        </defs>
+                                        <circle class="bg-ring" cx="50" cy="50" r="45" stroke="#f0f0f0" stroke-width="8"
+                                            fill="none"></circle>
+
+                                        <circle class="progress-ring" cx="50" cy="50" r="45" stroke="url(#gauge-gradient)"
+                                            stroke-width="8" fill="none" stroke-linecap="round"
+                                            style="transition: stroke-dashoffset 0.4s ease;" :style="{
+                                                strokeDasharray: '283',
+                                                strokeDashoffset: 283 - (283 * currentReps / 10)
+                                            }"></circle>
+                                    </svg>
+                                    <div class="counter-content">
+                                        <span class="count gradient-text-blue">{{ currentReps }}</span>
+                                        <span class="total">/ 10</span>
+                                        <div class="mt-2 small opacity-75 fw-bold">REPS</div>
+                                    </div>
+                                </div>
+
+                                <div
+                                    class="learning-status-light mb-4 p-3 rounded-pill bg-white shadow-sm d-inline-flex align-items-center gap-3 border-light-blue mx-auto">
+                                    <div v-if="currentReps < 10" class="spinner-border text-primary spinner-sm" role="status">
+                                    </div>
+                                    <span class="ls-2 fw-bold text-primary">
+                                        {{ currentReps >= 10 ? "TRAINING COMPLETE!" : "AI LEARNING IN PROGRESS..." }}
+                                    </span>
+                                </div>
+
+                                <div>
+                                    <button v-if="currentReps >= 10" @click="completeTrainingAndProceed"
+                                        class="btn btn-lg btn-gradient-blue rounded-pill px-5 fw-bold mt-3 animate-bounce shadow-sm">
+                                        AI 학습 시작
+                                    </button>
+                                    <button v-else disabled
+                                        class="btn btn-lg btn-secondary rounded-pill px-5 fw-bold mt-3 opacity-50">
+                                        10회를 채워주세요
+                                    </button>
+                                </div>
+
+
+
+                                <!-- 테스트용 +1회 버튼 (EMG 센서 없이 파이프라인 테스트) -->
+                                <div class="mt-4 pt-3 border-top border-secondary border-opacity-25 w-75 mx-auto">
+                                    <p class="text-muted small mb-2">🔧 테스트 모드 (센서 없이 검증)</p>
+                                    <button @click="addTestRep"
+                                        class="btn btn-outline-primary rounded-pill px-4 py-2">
+                                        <span class="me-1">➕</span> +1회 추가 (테스트)
+                                    </button>
+                                </div>
                             </div>
-                            <span class="ls-2 fw-bold text-primary">
-                                {{ currentReps >= 10 ? "TRAINING COMPLETE!" : "AI LEARNING IN PROGRESS..." }}
-                            </span>
-                        </div>
-
-                        <div>
-                            <button v-if="currentReps >= 10" @click="completeTrainingAndProceed"
-                                class="btn btn-lg btn-gradient-blue rounded-pill px-5 fw-bold mt-3 animate-bounce shadow-sm">
-                                AI 학습 시작
-                            </button>
-                            <button v-else disabled
-                                class="btn btn-lg btn-secondary rounded-pill px-5 fw-bold mt-3 opacity-50">
-                                10회를 채워주세요
-                            </button>
-                        </div>
-
-                        <!-- 테스트용 +1회 버튼 (EMG 센서 없이 파이프라인 테스트) -->
-                        <div class="mt-4 pt-3 border-top border-secondary border-opacity-25">
-                            <p class="text-muted small mb-2">🔧 테스트 모드 (센서 없이 검증)</p>
-                            <button @click="addTestRep"
-                                class="btn btn-outline-primary rounded-pill px-4 py-2">
-                                <span class="me-1">➕</span> +1회 추가 (테스트)
-                            </button>
-                            <p class="text-muted small mt-2">현재: {{ currentReps }} / 10 회</p>
                         </div>
                     </div>
 
@@ -304,14 +331,15 @@
                         <!-- 학습 완료 상태 -->
                         <div v-else-if="trainingStatus === 'completed'">
                             <div class="success-icon-light mb-4">🧬</div>
-                            <h2 class="fw-bold mb-3 display-5 gradient-text-blue">SYNC COMPLETE!</h2>
+                            <h2 class="fw-bold mb-3 display-6 gradient-text-blue">ANALYSIS COMPLETE</h2>
                             <p class="fs-4 mb-5 opacity-90 leading-relaxed fw-medium">
-                                "축하합니다! <strong class="gradient-text-pink">개인화된 근육 프로필</strong>이 생성되었습니다.<br />
-                                이제 당신의 물리적 한계를 뛰어넘는 <br />정확한 데미지가 전장에 적용됩니다."
+                                "축하합니다! <strong class="gradient-text-pink">사용자 맞춤형 AI 모델</strong>이 생성되었습니다.<br />
+                                이제 근파워 및 근지구력 데이터가 시스템에 동기화되어<br /> 
+                                더 정밀한 운동 분석과 상호작용이 가능합니다."
                             </p>
                             <button @click="goToLobby"
                                 class="btn btn-lg btn-gradient-blue rounded-pill px-5 fw-bold fs-5 shadow-sm transition-all">
-                                전장으로 복귀 (RETURN TO LOBBY)
+                                메인으로 이동 (GO TO LOBBY)
                             </button>
                         </div>
 
@@ -362,7 +390,7 @@ const isConnected = ref(false);
 const emgValue = ref(0);
 const emgHistory = ref(new Array(30).fill(5)); // 초기 그래프 바닥값
 const isFlexing = ref(false);
-import brandLogo from '/src/assets/fit-boss-logo.png';
+import brandLogo from '/src/assets/logo.png';
 
 // ===== [추가됨] 개인화 학습 관련 변수 =====
 const trainingStatus = ref('idle');  // idle, saving_data, training, completed, failed
@@ -425,12 +453,24 @@ const stopCamera = () => {
 
 // 4. STEP 변경 감지 (3번일 때 켜고, 아니면 끄기)
 
-watch(currentStep, (newStep) => {
-    if (newStep === 3) {
-        // Step 3에 들어오면 카메라 시작
-        startCamera();
+// 4. STEP 변경 감지 (3번, 4번일 때 켜기)
+watch(currentStep, (newStep, oldStep) => {
+    // Step 3 또는 4에 있다면 카메라 필요
+    if (newStep === 3 || newStep === 4) {
+        // 이미 켜져 있다면 (예: 3->4 이동), DOM만 다시 연결해주면 됨
+        if (cameraStream.value) {
+            setTimeout(() => {
+                const videoElement = document.getElementById('depth-camera');
+                if (videoElement) {
+                    videoElement.srcObject = cameraStream.value;
+                }
+            }, 200); // DOM 렌더링 대기
+        } else {
+            // 꺼져 있다면 새로 시작
+            startCamera();
+        }
     } else {
-        // 다른 Step으로 가면 카메라 종료 (리소스 절약)
+        // 3, 4번 단계가 아니면 카메라 종료
         stopCamera();
     }
 });
@@ -445,8 +485,60 @@ onUnmounted(() => {
     }
 });
 // 임계값 설정 (환경에 따라 2000~3000 사이 조절 권장)
-const thresholdUp = 2000;
-const thresholdDown = 1000;
+const thresholdUp = 500;
+const thresholdDown = 400;
+
+// 햅틱 효과음 (Web Audio API)
+let audioCtx = null;
+let lastSoundTime = 0;
+
+const playHapticSound = () => {
+    try {
+        const now = Date.now();
+        // 0.4초 간격으로 소리 재생 (너무 자주 울리지 않도록 스로틀링)
+        if (now - lastSoundTime < 400) return;
+        lastSoundTime = now;
+
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+        
+        const ctx = audioCtx;
+        const startTime = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        
+        // "읭-" 하는 느낌 (Sawtooth 파형, 120Hz -> 80Hz 하강)
+        osc.type = 'sawtooth'; 
+        osc.frequency.setValueAtTime(120, startTime); 
+        osc.frequency.exponentialRampToValueAtTime(80, startTime + 0.2); 
+        
+        gain.gain.setValueAtTime(0, startTime);
+        gain.gain.linearRampToValueAtTime(0.2, startTime + 0.05); // 볼륨 조절 (0.2)
+        gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.3); 
+        
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        
+        osc.start(startTime);
+        osc.stop(startTime + 0.3);
+        
+    } catch (e) {
+        console.error("Audio Play Failed", e);
+    }
+};
+
+// 센서 값에 따른 햅틱 피드백 체크
+const checkHapticFeedback = (val) => {
+    // 임계값 100 이상일 때만 소리 재생 (Step 3에서만)
+    if (currentStep.value === 3 && val >= 100) {
+        playHapticSound();
+    }
+};
 
 // 웹소켓 연결
 const connectWebSocket = () => {
@@ -470,6 +562,9 @@ const connectWebSocket = () => {
                 const avg = Math.floor(sum / data.emg.length);
 
                 emgValue.value = avg;
+                
+                // 햅틱 피드백 체크 (100 이상이면 소리)
+                checkHapticFeedback(avg);
 
                 // Step 3용 그래프 데이터 업데이트 (큐 방식)
                 emgHistory.value.push(avg);
@@ -716,6 +811,8 @@ const generateDummyTargets = () => {
     return samples;
 };
 
+// 5. 시뮬레이션 로직 (삭제됨 - 실제 센서 또는 수동 테스트만 사용)
+
 const getParticleStyle = (n) => {
     const size = Math.random() * 8 + 4;
     return {
@@ -836,7 +933,7 @@ const getParticleStyle = (n) => {
 }
 
 .text-blue {
-    color: #2575fc;
+    color: green;
 }
 
 .text-orange {
@@ -971,8 +1068,8 @@ const getParticleStyle = (n) => {
 }
 
 .marker-2 {
-    border-color: #4facfe;
-    color: #4facfe;
+    border-color: green;
+    color: green;
 }
 
 .marker-g {

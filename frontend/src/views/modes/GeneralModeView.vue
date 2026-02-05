@@ -92,6 +92,7 @@
               :src="exerciseConfig.image"
               :alt="exerciseConfig.name"
               class="pose-img"
+              :class="{ 'focus-upper': exerciseType === 'dumbbell_curl' }"
             />
             <div class="pose-label">{{ exerciseConfig.name }}</div>
           </div>
@@ -186,6 +187,7 @@ import { Line } from "vue-chartjs";
 
 // Import exercise images
 import squatGif from "../../assets/squat_pose02.gif";
+import curlGif from "../../assets/dumbell_curl_pose.gif";
 
 ChartJS.register(
   CategoryScale,
@@ -222,7 +224,7 @@ const exerciseConfigs = {
     type: "dumbbell_curl",
     name: "덤벨 컬",
     icon: "💪",
-    image: null, // 이미지가 있으면 import해서 추가
+    image: curlGif,
     sportsId: 2,
     targetMuscle: "이두박근",
   },
@@ -1035,11 +1037,17 @@ onUnmounted(() => {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.5);
   color: #fff;
-  padding: 8px 24px;
+  padding: 0;
+  width: 100px;
+  height: 40px;
   border-radius: 30px;
   font-weight: 600;
   cursor: pointer;
   transition: 0.2s;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  line-height: 1;
 }
 .btn-close:hover {
   background: rgba(255, 255, 255, 0.2);
@@ -1189,6 +1197,12 @@ onUnmounted(() => {
   object-fit: contain;
   transform: scale(1.5) translateY(15px);
   transform-origin: center bottom;
+  transition: transform 0.3s ease, object-position 0.3s ease;
+}
+.pose-img.focus-upper {
+  transform: scale(1.25) translateY(0px);
+  transform-origin: center top;
+  object-position: center 30%;
 }
 .pose-label {
   position: absolute;

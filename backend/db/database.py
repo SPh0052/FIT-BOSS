@@ -15,9 +15,7 @@ SQLALCHEMY_DATABASE_URL = f"mysql+pymysql://{settings.MYSQL_USER}:{settings.MYSQ
 # 데이터베이스 엔진 생성 (실제 DB와의 연결 통로)
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,
-    # echo=True: 실행되는 모든 SQL 쿼리를 콘솔에 출력합니다. (디버깅용)
-    # TODO: 실제 배포(Production) 환경에서는 성능을 위해 False로 변경해야 합니다.
-    echo=True,
+    echo=False,
 )
 
 # ----------------------------------------------------------------

@@ -90,7 +90,7 @@
 <script setup>
 import { ref } from "vue";
 import { useRouter } from "vue-router";
-import brandLogo from "/src/assets/fit-boss-logo.png";
+import brandLogo from "/src/assets/logo.png";
 
 const router = useRouter();
 
@@ -122,19 +122,7 @@ const exercises = ref([
     glowColor: "radial-gradient(circle, rgba(54, 162, 235, 0.4), transparent 70%)",
     sportsId: 2,
   },
-  {
-    type: "side_lunge",
-    name: "사이드 런지",
-    badge: "SIDE LUNGE",
-    icon: "🏃",
-    description: "내전근과 외전근을 강화하는 측면 이동 운동입니다. 균형감각과 유연성을 향상시킵니다.",
-    targetMuscle: "대퇴사두근, 내전근",
-    difficulty: "중급",
-    cardClass: "card-lunge",
-    badgeClass: "badge-lunge",
-    glowColor: "radial-gradient(circle, rgba(75, 192, 192, 0.4), transparent 70%)",
-    sportsId: 3,
-  },
+
 ]);
 
 // 파티클 스타일 생성
@@ -361,10 +349,13 @@ const goBack = () => {
 
 /* Exercise Grid */
 .exercise-grid {
-  margin-top: 20px;
+  margin-top: 40px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 30px;
+  max-width: 1000px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .exercise-card {
@@ -506,9 +497,7 @@ const goBack = () => {
   background: linear-gradient(45deg, #36a2eb, #4facfe);
 }
 
-.badge-lunge {
-  background: linear-gradient(45deg, #4bc0c0, #00b09b);
-}
+
 
 /* Footer */
 .footer {

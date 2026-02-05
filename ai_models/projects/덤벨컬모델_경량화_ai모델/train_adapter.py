@@ -20,7 +20,7 @@ from tqdm import tqdm
 from adapter_model import PersonalizedBicepModel, ADAPTERS_DIR
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-CALIBRATION_DIR = os.path.join(DATA_DIR, 'calibration_data')
+CALIBRATION_DIR = os.getenv('CALIBRATION_DIR', os.path.join(DATA_DIR, 'calibration_data'))
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 # 하이퍼파라미터
