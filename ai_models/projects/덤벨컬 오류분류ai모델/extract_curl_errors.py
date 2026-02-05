@@ -11,7 +11,7 @@
        - y: (N, 2)       시퀀스별 오류 라벨
 
 사용법:
-  python extract_curl_errors.py
+  python extract_curl_errors.py 
 """
 
 import os

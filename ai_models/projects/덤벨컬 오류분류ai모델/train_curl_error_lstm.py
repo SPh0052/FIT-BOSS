@@ -10,7 +10,7 @@ LSTM 기반 덤벨컬 오류 분류 모델 학습.
 
 사용법:
   python train_curl_error_lstm.py
-"""
+""" 
 
 import os
 import numpy as np

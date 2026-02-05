@@ -10,7 +10,7 @@ LSTM 기반 스쿼트 오류 분류 모델 학습.
 출력:  squat_error_lstm.pth (학습된 모델)
 
 사용법:
-  python train_squat_error_lstm.py
+  python train_squat_error_lstm.py 
 """
 
 import os

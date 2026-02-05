@@ -10,7 +10,7 @@
 출력:  squat_error_dataset.npz
 
 사용법:
-  python extract_squat_errors.py
+  python extract_squat_errors.py 
 """
 
 import os
