@@ -390,7 +390,7 @@ const isConnected = ref(false);
 const emgValue = ref(0);
 const emgHistory = ref(new Array(30).fill(5)); // 초기 그래프 바닥값
 const isFlexing = ref(false);
-import brandLogo from '/src/assets/fit-boss-logo.png';
+import brandLogo from '/src/assets/logo.png';
 
 // ===== [추가됨] 개인화 학습 관련 변수 =====
 const trainingStatus = ref('idle');  // idle, saving_data, training, completed, failed

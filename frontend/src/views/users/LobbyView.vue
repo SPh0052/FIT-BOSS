@@ -164,7 +164,7 @@
 import { ref, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
-import brandLogo from "/src/assets/fit-boss-logo.png";
+import brandLogo from "/src/assets/logo.png";
 import Swal from "sweetalert2";
 import { computed } from "vue";
 
