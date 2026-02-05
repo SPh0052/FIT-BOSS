@@ -10,6 +10,7 @@
 """
 import json
 import asyncio
+import traceback
 from datetime import datetime
 from typing import Optional, Dict, Any, List
 from dataclasses import dataclass, asdict
@@ -59,10 +60,22 @@ class SessionSummary:
 
 
 class RealtimeExerciseService:
-    """실시간 운동 데이터 Redis Pub/Sub 서비스"""
+    """
+    실시간 운동 데이터 Redis Pub/Sub 서비스
+
+    듀얼 트랙 아키텍처:
+    - 트랙 1 (영상): SET - 최신 프레임 1개만 유지 (지연 최소화)
+    - 트랙 2 (데이터): LIST - 모든 지표 누적 저장 (분석용)
+    """
 
     CHANNEL_PREFIX = "exercise:session"
     SESSION_DATA_KEY = "exercise:session_data"
+
+    # 듀얼 트랙 키 prefix
+    FRAME_KEY_PREFIX = "exercise:frame"      # 영상 트랙 (SET)
+    METRICS_KEY_PREFIX = "exercise:data"     # 데이터 트랙 (LIST)
+    REP_METRICS_KEY = "exercise:rep_data"    # Rep별 데이터 (분석용)
+    SET_METRICS_KEY = "exercise:set_data"    # Set별 데이터 (분석용)
 
     def __init__(self):
         self.redis = redis_client
@@ -74,6 +87,14 @@ class RealtimeExerciseService:
     def _get_session_key(self, user_id: int, session_id: str) -> str:
         """세션 데이터 저장용 키"""
         return f"{self.SESSION_DATA_KEY}:{user_id}:{session_id}"
+
+    def _get_frame_key(self, user_id: int) -> str:
+        """영상 트랙 키 (최신 프레임만 유지)"""
+        return f"{self.FRAME_KEY_PREFIX}:{user_id}"
+
+    def _get_metrics_key(self, user_id: int, session_id: str) -> str:
+        """데이터 트랙 키 (모든 지표 누적)"""
+        return f"{self.METRICS_KEY_PREFIX}:{user_id}:{session_id}"
 
     # ========== Publish (AI → Redis) ==========
     async def publish_exercise_data(self, data: RealtimeExerciseData) -> bool:
@@ -160,7 +181,8 @@ class RealtimeExerciseService:
             print(f"[RealtimeService] Session started: {session_id}")
             return True
         except Exception as e:
-            print(f"[RealtimeService] Session start failed: {e}")
+            print(f"[RealtimeService] Session start failed: {type(e).__name__}: {e}")
+            traceback.print_exc()
             return False
 
     async def end_session(self, user_id: int, session_id: str) -> Optional[SessionSummary]:
@@ -228,7 +250,7 @@ class RealtimeExerciseService:
         data = await self.redis.get(key)
         return json.loads(data) if data else None
 
-    # ========== 프론트엔드 실시간 데이터 (세트 단위 구조용) ==========
+    # ========== 프론트엔드 실시간 데이터 (듀얼 트랙) ==========
     async def accumulate_frontend_data(
         self,
         user_id: int,
@@ -238,12 +260,13 @@ class RealtimeExerciseService:
         rep_count: int
     ):
         """
-        프론트엔드용 실시간 데이터 누적 (매 프레임)
+        [데이터 트랙] 프론트엔드용 실시간 데이터 누적 (매 프레임)
 
-        세션 종료 시 평균 계산에 사용됩니다.
-        Redis Publish는 하지 않습니다 (세트 완료 시에만 Publish).
+        - RPUSH로 모든 데이터 누적 저장
+        - 세션 종료 시 평균 계산에 사용
+        - 절대 유실되지 않음
         """
-        key = self._get_session_key(user_id, session_id)
+        key = self._get_metrics_key(user_id, session_id)
         record = {
             "timestamp": datetime.now().isoformat(),
             "avg_emg": emg,
@@ -252,6 +275,122 @@ class RealtimeExerciseService:
         }
         await self.redis.rpush(key, json.dumps(record))
         await self.redis.expire(key, 3600)  # 1시간 TTL
+
+    async def set_latest_frame(self, user_id: int, frame_data: str, timestamp: str):
+        """
+        [영상 트랙] 최신 프레임만 유지 (SET - 덮어쓰기)
+
+        - 지연 방지를 위해 최신 프레임 1개만 유지
+        - 이전 프레임은 자동으로 덮어씌워짐
+        """
+        key = self._get_frame_key(user_id)
+        data = {
+            "frame": frame_data,
+            "timestamp": timestamp
+        }
+        await self.redis.set(key, json.dumps(data), ex=60)  # 60초 TTL
+
+    async def get_latest_frame(self, user_id: int) -> Optional[Dict[str, Any]]:
+        """[영상 트랙] 최신 프레임 조회"""
+        key = self._get_frame_key(user_id)
+        data = await self.redis.get(key)
+        return json.loads(data) if data else None
+
+    async def get_and_delete_latest_frame(self, user_id: int) -> Optional[Dict[str, Any]]:
+        """
+        [영상 트랙] 최신 프레임 조회 후 즉시 삭제 (큐 쌓임 방지)
+
+        - 프레임을 가져온 즉시 삭제하여 지연 누적 방지
+        - GET + DEL 방식 (Redis 6.2 미만 호환)
+        """
+        key = self._get_frame_key(user_id)
+        try:
+            data = await self.redis.get(key)
+            if data:
+                await self.redis.delete(key)
+                return json.loads(data)
+            return None
+        except Exception as e:
+            print(f"[RealtimeService] get_and_delete_latest_frame error: {e}")
+            return None
+
+    # ========== 구간별 평균 계산 (Rep/Set 완료 시) ==========
+    async def calculate_session_averages(
+        self,
+        user_id: int,
+        session_id: str,
+        start_index: int = 0,
+        end_index: int = -1
+    ) -> Dict[str, Any]:
+        """
+        [데이터 트랙] 특정 구간의 평균값 계산
+
+        Args:
+            start_index: 시작 인덱스 (0 = 처음부터)
+            end_index: 종료 인덱스 (-1 = 끝까지)
+
+        Returns:
+            {"avg_emg": float, "avg_accuracy": float, "total_frames": int}
+        """
+        try:
+            key = self._get_metrics_key(user_id, session_id)
+            records_raw = await self.redis.lrange(key, start_index, end_index)
+
+            if not records_raw:
+                return {"avg_emg": 0, "avg_accuracy": 0, "total_frames": 0}
+
+            total_emg = 0
+            total_accuracy = 0
+            count = 0
+
+            for record in records_raw:
+                try:
+                    data = json.loads(record)
+                    total_emg += data.get("avg_emg", 0)
+                    total_accuracy += data.get("accuracy", 0)
+                    count += 1
+                except json.JSONDecodeError:
+                    continue
+
+            if count == 0:
+                return {"avg_emg": 0, "avg_accuracy": 0, "total_frames": 0}
+
+            return {
+                "avg_emg": round(total_emg / count, 2),
+                "avg_accuracy": round(total_accuracy / count, 2),
+                "total_frames": count
+            }
+
+        except Exception as e:
+            print(f"[RealtimeService] Average calculation failed: {e}")
+            return {"avg_emg": 0, "avg_accuracy": 0, "total_frames": 0}
+
+    async def get_metrics_count(self, user_id: int, session_id: str) -> int:
+        """[데이터 트랙] 현재까지 누적된 데이터 개수 조회"""
+        key = self._get_metrics_key(user_id, session_id)
+        return await self.redis.llen(key) or 0
+
+    async def cleanup_session_data(self, user_id: int, session_id: str):
+        """
+        [정리] 세션 종료 후 Redis 데이터 삭제
+
+        - 영상 트랙 키 삭제
+        - 데이터 트랙 키 삭제
+        - 메모리 관리용
+        """
+        try:
+            frame_key = self._get_frame_key(user_id)
+            metrics_key = self._get_metrics_key(user_id, session_id)
+            session_key = self._get_session_key(user_id, session_id)
+
+            await self.redis.delete(frame_key)
+            await self.redis.delete(metrics_key)
+            await self.redis.delete(session_key)
+
+            print(f"[RealtimeService] Cleaned up data for user {user_id}, session {session_id}")
+
+        except Exception as e:
+            print(f"[RealtimeService] Cleanup failed: {e}")
 
 
 # 전역 서비스 인스턴스
