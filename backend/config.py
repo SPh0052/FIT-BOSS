@@ -69,7 +69,7 @@ class Settings(BaseSettings):
         # 해당 디렉토리 내의 '.env' 파일을 로드 대상으로 지정합니다.
         env_file = os.path.join(base_dir, ".env")
         env_file_encoding = "utf-8"
-
+        extra = "ignore"
 # ----------------------------------------------------------------
 # 전역 설정 인스턴스 생성
 # 다른 파일에서는 이 'settings' 변수를 import 해서 사용합니다.
