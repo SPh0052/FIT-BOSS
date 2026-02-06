@@ -388,22 +388,48 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                 pass
             except Exception as e:
                 print(f"[WebSocket] Keepalive error: {e}")
-
+        # ============================================================
+        # [신규] Task 5: 프론트엔드로부터 영상 프레임 수신 및 Redis 저장
+        # ============================================================
+        async def receiver():
+            try:
+                while True:
+                    # 프론트엔드에서 보낸 JSON 데이터 수신
+                    message = await websocket.receive_json()
+                    
+                    if message.get("type") == "FRAME":
+                        image_data = message.get("image")
+                        if image_data:
+                            # AI 프로세스가 읽을 수 있도록 Redis에 저장 (키: exercise:stream:{user_id})
+                            # ex=5 설정을 통해 데이터가 쌓이지 않고 5초 뒤 자동 삭제되게 함
+                            await realtime_service.redis.set(
+                                f"exercise:stream:{user_id}", 
+                                image_data, 
+                                ex=5
+                            )
+                    
+                    # 클라이언트에서 오는 다른 요청이 있다면 여기서 처리 가능
+            except WebSocketDisconnect:
+                print(f"[WebSocket] Receiver: User {user_id} disconnected")
+            except Exception as e:
+                print(f"[WebSocket] Receiver error: {e}")
         # 모든 태스크 시작
         frame_task = asyncio.create_task(frame_poller())
         data_task = asyncio.create_task(data_poller())
         pubsub_task = asyncio.create_task(pubsub_listener())
-        keepalive_task = asyncio.create_task(keepalive())
+       # [수정] keepalive 대신 receiver를 메인 루프로 사용
+        receiver_task = asyncio.create_task(receiver())
 
-        print(f"[WebSocket] Started all polling tasks for user {user_id}")
+        print(f"[WebSocket] Started all polling & receiving tasks for user {user_id}")
 
-        # keepalive가 종료될 때까지 대기 (연결 종료 시)
-        await keepalive_task
+        # receiver_task가 종료될 때까지 대기
+        await receiver_task
 
         # 모든 태스크 정리
         frame_task.cancel()
         data_task.cancel()
         pubsub_task.cancel()
+        receiver_task.cancel() # 추가
 
     except WebSocketDisconnect:
         print(f"[WebSocket] Disconnected: user_id={user_id}")
