@@ -134,7 +134,7 @@ class AIInferenceService:
         self,
         user_id: int,
         exercise_type: str,
-        session_id: str,
+        session_id: str, 
         camera_index: int = 0,
         target_reps: int = 3,
     ) -> Dict:
@@ -200,6 +200,7 @@ class AIInferenceService:
             print(f"[AIService] Python executable: {python_exe}")
             print(f"[AIService] Python exists: {os.path.exists(python_exe)}")
 
+            camera_mode = "redis"
             # Python 실행 명령 구성
             cmd = [
                 python_exe,  # Conda/가상환경 Python 절대 경로
@@ -207,7 +208,7 @@ class AIInferenceService:
                 "--exercise", exercise_type,
                 "--user_id", str(user_id),
                 "--session_id", session_id,
-                "--camera", str(camera_index),
+                "--camera", camera_mode,
                 "--target_reps", str(target_reps),
             ]
 
