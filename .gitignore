@@ -340,6 +340,11 @@ Desktop.ini
 *.tmp
 *.temp
 
+# ======================
+# Executables (대용량)
+# ======================
+*.exe
+
 # Claude Code
 .claude/
 

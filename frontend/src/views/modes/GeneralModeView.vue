@@ -36,6 +36,9 @@
       <div class="timer">
         {{ formattedTime }}
       </div>
+      <!-- [DEV] 개발용 테스트 버튼 -->
+      <button class="btn-dev" @click="simulateOneRep" title="1회 동작 시뮬레이션">+1 REP</button>
+      <button class="btn-dev btn-dev-set" @click="simulateOneSet" title="1세트 완료 시뮬레이션">+1 SET</button>
       <button class="btn-close" @click="handleExit">EXIT</button>
     </header>
 
@@ -65,7 +68,7 @@
           <span class="current">{{ repCount }}</span>
           <span class="total">/ {{ targetReps }}</span>
         </div>
-        <div class="set-info">SET {{ setCheck }}</div>
+        <div class="set-info">SET {{ setCheck }} / {{ targetSets }}</div>
       </div>
 
       <!-- Divider -->
@@ -108,59 +111,139 @@
       <div class="chart-box glass-panel">
         <div class="panel-header">REAL-TIME ANALYSIS</div>
 
-        <!-- Bar Graph Section -->
-        <div class="bar-graph-container">
-          <!-- EMG Bar (Left) -->
-          <div class="bar-item">
-            <div class="bar-label">
-              <span class="label-icon">💪</span>
-              <span class="label-text">근활성도</span>
-            </div>
-            <div class="bar-wrapper">
-              <div class="bar-track">
-                <div
-                  class="bar-fill bar-emg"
-                  :style="{ height: `${currentEMG}%` }"
-                ></div>
+        <!-- ============================================================ -->
+        <!-- 덤벨컬: L-EMG / R-EMG 분리 표시 -->
+        <!-- ============================================================ -->
+        <template v-if="exerciseType === 'dumbbell_curl'">
+          <!-- Bar Graph Section: L-EMG, R-EMG, Accuracy -->
+          <div class="bar-graph-container">
+            <!-- L-EMG Bar -->
+            <div class="bar-item">
+              <div class="bar-label">
+                <span class="label-icon">💪</span>
+                <span class="label-text">L-EMG</span>
               </div>
-              <div class="bar-value">{{ currentEMG }}%</div>
-            </div>
-          </div>
-
-          <!-- Accuracy Bar (Right) -->
-          <div class="bar-item">
-            <div class="bar-label">
-              <span class="label-icon">🎯</span>
-              <span class="label-text">정확도</span>
-            </div>
-            <div class="bar-wrapper">
-              <div class="bar-track">
-                <div
-                  class="bar-fill bar-acc"
-                  :style="{ height: `${currentAccuracy}%` }"
-                ></div>
+              <div class="bar-wrapper">
+                <div class="bar-track">
+                  <div
+                    class="bar-fill bar-emg-left"
+                    :style="{ height: `${leftEMG}%` }"
+                  ></div>
+                </div>
+                <div class="bar-value">{{ leftEMG }}%</div>
               </div>
-              <div class="bar-value text-mint">{{ currentAccuracy }}%</div>
+            </div>
+
+            <!-- R-EMG Bar -->
+            <div class="bar-item">
+              <div class="bar-label">
+                <span class="label-icon">💪</span>
+                <span class="label-text">R-EMG</span>
+              </div>
+              <div class="bar-wrapper">
+                <div class="bar-track">
+                  <div
+                    class="bar-fill bar-emg-right"
+                    :style="{ height: `${rightEMG}%` }"
+                  ></div>
+                </div>
+                <div class="bar-value">{{ rightEMG }}%</div>
+              </div>
+            </div>
+
+            <!-- Accuracy Bar -->
+            <div class="bar-item">
+              <div class="bar-label">
+                <span class="label-icon">🎯</span>
+                <span class="label-text">정확도</span>
+              </div>
+              <div class="bar-wrapper">
+                <div class="bar-track">
+                  <div
+                    class="bar-fill bar-acc"
+                    :style="{ height: `${currentAccuracy}%` }"
+                  ></div>
+                </div>
+                <div class="bar-value text-mint">{{ currentAccuracy }}%</div>
+              </div>
             </div>
           </div>
-        </div>
 
-        <!-- Line Chart (optional, below bars) -->
-        <div class="chart-container">
-          <Line :data="chartData" :options="chartOptions" />
-        </div>
+          <!-- Dual Line Charts: Left EMG / Right EMG -->
+          <div class="dual-chart-container">
+            <div class="chart-half">
+              <div class="chart-title">L-EMG</div>
+              <div class="chart-wrapper">
+                <Line :data="leftChartData" :options="chartOptions" />
+              </div>
+            </div>
+            <div class="chart-half">
+              <div class="chart-title">R-EMG</div>
+              <div class="chart-wrapper">
+                <Line :data="rightChartData" :options="chartOptions" />
+              </div>
+            </div>
+          </div>
+        </template>
 
-        <!-- Metrics Summary -->
-        <div class="metrics-summary">
-          <div class="metric-item">
-            <span class="label">L-EMG</span>
-            <span class="value">{{ leftEMG }}%</span>
+        <!-- ============================================================ -->
+        <!-- 스쿼트/사이드런지: 평균 EMG + 정확도 (기존 방식) -->
+        <!-- ============================================================ -->
+        <template v-else>
+          <!-- Bar Graph Section: EMG (avg), Accuracy -->
+          <div class="bar-graph-container bar-graph-two">
+            <!-- EMG Bar (Average) -->
+            <div class="bar-item">
+              <div class="bar-label">
+                <span class="label-icon">💪</span>
+                <span class="label-text">근활성도</span>
+              </div>
+              <div class="bar-wrapper">
+                <div class="bar-track">
+                  <div
+                    class="bar-fill bar-emg"
+                    :style="{ height: `${currentEMG}%` }"
+                  ></div>
+                </div>
+                <div class="bar-value">{{ currentEMG }}%</div>
+              </div>
+            </div>
+
+            <!-- Accuracy Bar -->
+            <div class="bar-item">
+              <div class="bar-label">
+                <span class="label-icon">🎯</span>
+                <span class="label-text">정확도</span>
+              </div>
+              <div class="bar-wrapper">
+                <div class="bar-track">
+                  <div
+                    class="bar-fill bar-acc"
+                    :style="{ height: `${currentAccuracy}%` }"
+                  ></div>
+                </div>
+                <div class="bar-value text-mint">{{ currentAccuracy }}%</div>
+              </div>
+            </div>
           </div>
-          <div class="metric-item">
-            <span class="label">R-EMG</span>
-            <span class="value">{{ rightEMG }}%</span>
+
+          <!-- Single Line Chart: EMG + Accuracy -->
+          <div class="chart-container">
+            <Line :data="chartData" :options="chartOptions" />
           </div>
-        </div>
+
+          <!-- Metrics Summary -->
+          <div class="metrics-summary">
+            <div class="metric-item">
+              <span class="label">L-EMG</span>
+              <span class="value">{{ leftEMG }}%</span>
+            </div>
+            <div class="metric-item">
+              <span class="label">R-EMG</span>
+              <span class="value">{{ rightEMG }}%</span>
+            </div>
+          </div>
+        </template>
       </div>
     </div>
   </div>
@@ -277,7 +360,8 @@ const sessionId = ref(null);
 const userId = ref(null);
 
 const repCount = ref(0);
-const targetReps = ref(3);
+const targetSets = ref(Number(route.query.sets) || 3);
+const targetReps = ref(Number(route.query.reps) || 5);
 const setCheck = ref(1);
 const feedbackText = ref("준비 자세를 취해주세요.");
 const isWarn = ref(false);
@@ -293,14 +377,52 @@ const rightEMG = ref(0);
 // 오류 검출 데이터
 const errorDetected = ref(false);
 const errorList = ref([]);  // [{name, prob, label}, ...]
+const isSessionEnding = ref(false); // 세션 종료 진행 중 플래그
 
 // 차트 데이터 설정 (Chart Data Config)
 // shallowRef 사용: 배열 내부 변경은 추적하지 않고 배열 교체만 추적
 const maxDataPoints = 20;
 const chartLabels = shallowRef(Array(maxDataPoints).fill(""));
+// 덤벨컬용: 좌/우 EMG 분리
+const leftEmgDataPoints = shallowRef(Array(maxDataPoints).fill(0));
+const rightEmgDataPoints = shallowRef(Array(maxDataPoints).fill(0));
+// 스쿼트/사이드런지용: 평균 EMG + 정확도
 const emgDataPoints = shallowRef(Array(maxDataPoints).fill(0));
 const accDataPoints = shallowRef(Array(maxDataPoints).fill(0));
 
+// 덤벨컬용: 좌측 EMG 차트 데이터
+const leftChartData = computed(() => ({
+  labels: chartLabels.value,
+  datasets: [
+    {
+      label: "L-EMG",
+      backgroundColor: "rgba(255, 100, 100, 0.2)",
+      borderColor: "#ff6464",
+      data: leftEmgDataPoints.value,
+      tension: 0.4,
+      pointRadius: 0,
+      fill: true,
+    },
+  ],
+}));
+
+// 덤벨컬용: 우측 EMG 차트 데이터
+const rightChartData = computed(() => ({
+  labels: chartLabels.value,
+  datasets: [
+    {
+      label: "R-EMG",
+      backgroundColor: "rgba(100, 100, 255, 0.2)",
+      borderColor: "#6464ff",
+      data: rightEmgDataPoints.value,
+      tension: 0.4,
+      pointRadius: 0,
+      fill: true,
+    },
+  ],
+}));
+
+// 스쿼트/사이드런지용: 통합 차트 데이터 (EMG + Accuracy)
 const chartData = computed(() => ({
   labels: chartLabels.value,
   datasets: [
@@ -425,6 +547,7 @@ const startAIInference = async () => {
       exercise_type: exerciseType.value,
       session_id: sessionId.value,
       camera_index: 0,
+      target_reps: targetReps.value,
     });
     if (res.data.success) {
       console.log(`[AI] Inference started: PID=${res.data.pid}`);
@@ -446,6 +569,62 @@ const stopAIInference = async () => {
     console.log("[AI] Stop result:", res.data.message);
   } catch (e) {
     console.error("[AI] Stop Error:", e);
+  }
+};
+
+// 세션 종료 API 호출 중복 방지 플래그
+let isRedirecting = false;
+
+// 세션 종료 및 결과 페이지 이동
+const endSessionAndRedirect = async () => {
+  // 중복 호출 방지 (isSessionEnding과 별개 - 완료 감지와 리다이렉트 분리)
+  if (isRedirecting) return;
+  isRedirecting = true;
+
+  try {
+    // [Fix] 순서 중요: session/end를 먼저 호출하여 Redis 데이터 수집 후, AI 종료
+    // AI 프로세스 종료 시 cleanup_redis_data()가 Redis 키를 삭제하므로,
+    // 데이터 집계가 먼저 완료되어야 함
+
+    // 1. 세션 종료 API 호출 (DB 저장) - Redis 데이터 수집
+    const res = await axios.post(`${API_BASE_URL}/realtime/session/end`, {
+      user_id: userId.value,
+      session_id: sessionId.value,
+    });
+
+    // 2. AI 추론 종료 (Redis 데이터 정리됨)
+    await stopAIInference();
+
+    if (res.data.success) {
+      console.log("[Session] Ended Successfully:", res.data);
+      // 3. 결과 페이지로 이동 (데이터 전달)
+      // [Fix] 총 횟수/세트는 운동 선택 모달에서 설정한 목표값 사용
+      const plannedTotalReps = targetSets.value * targetReps.value;  // 세트 × 횟수 = 총 횟수
+      router.push({
+        path: "/result",
+        query: {
+          logId: res.data.health_log_id,
+          score: res.data.total_damage || 0,
+          avgEmg: res.data.avg_emg || 0,
+          avgAccuracy: res.data.avg_accuracy || 0,
+          burnedCalories: res.data.burned_calories || 0,
+          totalReps: plannedTotalReps,  // 목표 총 횟수 (세트 × 횟수)
+          totalSets: targetSets.value,  // 목표 세트 수
+          duration: res.data.duration_seconds || 0,
+          exerciseType: exerciseType.value,
+        }
+      });
+    } else {
+      console.error("[Session] End Failed:", res.data.message);
+      Swal.fire("Error", "세션 저장에 실패했습니다.", "error");
+      router.push("/");
+    }
+  } catch (e) {
+    console.error("[Session] End Error:", e);
+    // 에러 발생 시에도 AI 종료 시도
+    await stopAIInference().catch(() => {});
+    Swal.fire("Error", "세션 종료 중 오류가 발생했습니다.", "error");
+    router.push("/");
   }
 };
 
@@ -501,6 +680,15 @@ const connectWebSocket = () => {
 
       // 2. REALTIME_DATA 타입 메시지 처리 (수치 데이터 전용)
       if (data.type === "REALTIME_DATA") {
+        // [DEBUG] 첫 5개 REALTIME_DATA 메시지 로깅
+        if (!window._rtDataCount) window._rtDataCount = 0;
+        window._rtDataCount++;
+        if (window._rtDataCount <= 5 || window._rtDataCount % 50 === 0) {
+          console.log(`[DEBUG] REALTIME_DATA #${window._rtDataCount}:`,
+            `L_EMG=${data.left_emg}, R_EMG=${data.right_emg}, avg_emg=${data.avg_emg},`,
+            `accuracy=${data.accuracy}, phase=${data.phase},`,
+            `rep=${data.rep_count}, set=${data.set_count}`);
+        }
         processRealtimeData(data);
         return;
       }
@@ -544,6 +732,29 @@ const processRealtimeData = (data) => {
   // 데이터 저장 (최신 데이터만 유지)
   pendingData = data;
 
+  // ★ 세션 완료 체크는 throttle 무관하게 항상 수행 (메시지 드롭 방지)
+  if (!isSessionEnding.value && data.rep_count !== undefined && data.set_count !== undefined) {
+    const isLastSetDone = data.rep_count >= targetReps.value && data.set_count >= targetSets.value;
+    const isPastTarget = data.set_count > targetSets.value;
+
+    // [DEBUG] 완료 조건 체크 로깅 (세트 변경 시)
+    if (data.set_count !== setCheck.value || data.rep_count >= targetReps.value) {
+      console.log(`[Session Check] rep=${data.rep_count}/${targetReps.value}, set=${data.set_count}/${targetSets.value}, ` +
+        `isLastSetDone=${isLastSetDone}, isPastTarget=${isPastTarget}`);
+    }
+
+    if (isLastSetDone || isPastTarget) {
+      isSessionEnding.value = true;
+      repCount.value = isPastTarget ? targetReps.value : data.rep_count;
+      setCheck.value = targetSets.value;
+      feedbackText.value = "모든 세트가 완료되었습니다!";
+      isWarn.value = false;
+      console.log(`[Session] All sets complete! rep=${data.rep_count}, set=${data.set_count}, target=${targetReps.value}x${targetSets.value}`);
+      setTimeout(() => { endSessionAndRedirect(); }, 1500);
+      return;
+    }
+  }
+
   // Throttling: 일정 간격 이내면 업데이트 스킵
   if (now - lastDataUpdateTime < DATA_UPDATE_INTERVAL) {
     return;
@@ -557,35 +768,60 @@ const processRealtimeData = (data) => {
 
 // 실제 Vue 상태 업데이트 (배치 처리)
 const applyDataToVueState = (data) => {
-  // 1. 좌/우 EMG 업데이트
+  // [DEBUG] applyDataToVueState 호출 확인
+  if (!window._applyCount) window._applyCount = 0;
+  window._applyCount++;
+  if (window._applyCount <= 3 || window._applyCount % 30 === 0) {
+    console.log(`[DEBUG] applyDataToVueState #${window._applyCount}:`,
+      `raw data → L=${data.left_emg}, R=${data.right_emg}, avg=${data.avg_emg}, acc=${data.accuracy}`);
+  }
+  // 1. 좌/우 EMG 업데이트 (UI 표시용 스케일링)
+  // 운동별 스케일: dumbbell_curl=5배 (모델 출력 ~15% → 표시 ~75%), 그 외=3배
+  const EMG_DISPLAY_SCALE = exerciseType.value === 'dumbbell_curl' ? 5 : 3;
   if (data.left_emg !== undefined) {
-    leftEMG.value = data.left_emg;
+    leftEMG.value = Math.min(100, Math.round(data.left_emg * EMG_DISPLAY_SCALE));
   }
   if (data.right_emg !== undefined) {
-    rightEMG.value = data.right_emg;
+    rightEMG.value = Math.min(100, Math.round(data.right_emg * EMG_DISPLAY_SCALE));
   }
 
   // 2. 평균 EMG 및 정확도 업데이트
-  const avgEmg = data.avg_emg || Math.round((data.left_emg + data.right_emg) / 2);
+  const rawAvgEmg = data.avg_emg || Math.round((data.left_emg + data.right_emg) / 2);
+  const avgEmg = Math.min(100, Math.round(rawAvgEmg * EMG_DISPLAY_SCALE));
   const accuracy = data.accuracy !== undefined ? data.accuracy : 0;
 
   currentEMG.value = avgEmg;
   currentAccuracy.value = accuracy;
 
-  // 3. 차트 데이터 업데이트 (새 배열로 교체 - shallowRef 트리거)
-  const newEmgData = [...emgDataPoints.value.slice(1), avgEmg];
-  const newAccData = [...accDataPoints.value.slice(1), accuracy];
-  emgDataPoints.value = newEmgData;
-  accDataPoints.value = newAccData;
+  // [DEBUG] 최종 계산값 로깅
+  if (window._applyCount <= 3 || window._applyCount % 30 === 0) {
+    console.log(`[DEBUG] → Vue state: currentEMG=${avgEmg}%, currentAccuracy=${accuracy}%,`,
+      `leftEMG=${leftEMG.value}%, rightEMG=${rightEMG.value}%`);
+  }
 
-  // 4. 카운트 업데이트
+  // 3. 차트 데이터 업데이트 (shallowRef 트리거)
+  if (exerciseType.value === 'dumbbell_curl') {
+    // 덤벨컬: 좌/우 EMG 분리 차트
+    const newLeftEmgData = [...leftEmgDataPoints.value.slice(1), leftEMG.value];
+    const newRightEmgData = [...rightEmgDataPoints.value.slice(1), rightEMG.value];
+    leftEmgDataPoints.value = newLeftEmgData;
+    rightEmgDataPoints.value = newRightEmgData;
+  } else {
+    // 스쿼트/사이드런지: 평균 EMG + 정확도 통합 차트
+    const newEmgData = [...emgDataPoints.value.slice(1), avgEmg];
+    const newAccData = [...accDataPoints.value.slice(1), accuracy];
+    emgDataPoints.value = newEmgData;
+    accDataPoints.value = newAccData;
+  }
+
+  // 4. 카운트 업데이트 (per-set rep_count)
   if (data.rep_count !== undefined) {
     repCount.value = data.rep_count;
   }
 
-  // 5. 세트 업데이트
+  // 5. 세트 업데이트 (targetSets 초과 시 표시값 클램핑)
   if (data.set_count !== undefined) {
-    setCheck.value = data.set_count;
+    setCheck.value = Math.min(data.set_count, targetSets.value);
   }
 
   // 6. LSTM 오류 검출 결과 처리 (Phase 기반 필터링)
@@ -601,7 +837,8 @@ const applyDataToVueState = (data) => {
   const currentPhase = data.phase || "UNKNOWN";
   const isActivePhase = !["READY", "UNKNOWN"].includes(currentPhase);
 
-  if (data.errors && isActivePhase) {
+  // 세션 종료 중이면 오류 피드백 무시
+  if (!isSessionEnding.value && data.errors && isActivePhase) {
     const detected = [];
     const ERROR_THRESHOLD = 0.65;
     for (const [name, prob] of Object.entries(data.errors)) {
@@ -625,14 +862,30 @@ const applyDataToVueState = (data) => {
     errorList.value = [];
   }
 
-  // 7. 피드백 텍스트 (Phase 기반, 오류 없을 때)
-  if (data.phase && data.phase !== "UNKNOWN") {
-    const phaseText = {
-      "READY": "준비 자세입니다.",
-      "DOWN": "내려가는 중...",
-      "BOTTOM": "최저점! 힘을 주세요!",
-      "UP": "올라오세요!",
+  // 7. 피드백 텍스트 (Phase 기반, 오류 없을 때, 종료 중 아닐 때)
+  if (!isSessionEnding.value && data.phase && data.phase !== "UNKNOWN") {
+    // 운동별 Phase 피드백 텍스트
+    const phaseTexts = {
+      squat: {
+        "READY": "준비 자세입니다.",
+        "DOWN": "내려가는 중...",
+        "BOTTOM": "최저점! 힘을 주세요!",
+        "UP": "올라오세요!",
+      },
+      dumbbell_curl: {
+        "READY": "팔을 펴고 준비하세요.",
+        "DOWN": "천천히 올리세요!",
+        "BOTTOM": "최대 수축! 유지하세요!",
+        "UP": "천천히 내리세요.",
+      },
+      side_lunge: {
+        "READY": "준비 자세입니다.",
+        "DOWN": "옆으로 이동 중...",
+        "BOTTOM": "깊이 런지! 유지!",
+        "UP": "돌아오세요!",
+      },
     };
+    const phaseText = phaseTexts[exerciseType.value] || phaseTexts.squat;
     feedbackText.value = phaseText[data.phase] || feedbackText.value;
   }
 
@@ -798,24 +1051,70 @@ const simulateAIData = async () => {
   }
 };
 
+// [DEV] 개발용: 1회 동작 시뮬레이션
+const simulateOneRep = () => {
+  console.log("[DEV] Simulating 1 rep...");
+
+  // EMG/정확도 시뮬레이션
+  const emg = Math.floor(Math.random() * 30) + 50;  // 50-80%
+  const acc = Math.floor(Math.random() * 15) + 85;  // 85-100%
+  leftEMG.value = emg + Math.floor(Math.random() * 10);
+  rightEMG.value = emg + Math.floor(Math.random() * 10);
+  currentEMG.value = emg;
+  currentAccuracy.value = acc;
+
+  // Rep 증가
+  if (repCount.value < targetReps.value) {
+    repCount.value++;
+    feedbackText.value = `좋아요! ${repCount.value}회 완료!`;
+    isWarn.value = false;
+  }
+
+  // 세트 완료 체크
+  if (repCount.value >= targetReps.value) {
+    if (setCheck.value < targetSets.value) {
+      feedbackText.value = `세트 ${setCheck.value} 완료! 잠시 휴식하세요.`;
+    } else {
+      feedbackText.value = "모든 세트가 완료되었습니다!";
+      // 자동 종료 트리거
+      setTimeout(() => { endSessionAndRedirect(); }, 1500);
+    }
+  }
+};
+
+// [DEV] 개발용: 1세트 완료 시뮬레이션
+const simulateOneSet = () => {
+  console.log("[DEV] Simulating 1 set completion...");
+
+  // 현재 세트의 남은 reps 모두 완료
+  repCount.value = targetReps.value;
+
+  // EMG/정확도 시뮬레이션
+  const emg = Math.floor(Math.random() * 20) + 60;
+  const acc = Math.floor(Math.random() * 10) + 90;
+  currentEMG.value = emg;
+  currentAccuracy.value = acc;
+
+  if (setCheck.value < targetSets.value) {
+    setCheck.value++;
+    repCount.value = 0;  // 다음 세트를 위해 리셋
+    feedbackText.value = `세트 ${setCheck.value - 1} 완료! 다음 세트 준비!`;
+    isWarn.value = false;
+  } else {
+    feedbackText.value = "모든 세트가 완료되었습니다!";
+    // 자동 종료 트리거
+    setTimeout(() => { endSessionAndRedirect(); }, 1500);
+  }
+};
+
 // 나가기 처리 (Cleanup & Navigation)
 const handleExit = async () => {
-  // AI 추론 종료
-  if (useRealData.value && userId.value) {
-    await stopAIInference();
-  }
+  // 중복 호출 방지
+  if (isSessionEnding.value) return;
+  isSessionEnding.value = true;
 
-  if (stream.value) {
-    stream.value.getTracks().forEach((track) => track.stop());
-    stream.value = null;
-  }
-  if (intervalId.value) clearInterval(intervalId.value);
-  if (timerInterval.value) clearInterval(timerInterval.value);
-  if (socket.value) {
-    socket.value.onclose = null;
-    socket.value.close();
-  }
-
+  // [Fix] 순서 중요: session/end를 먼저 호출하여 Redis 데이터 수집 후, AI 종료
+  // 1. 세션 종료 (Redis 데이터 수집)
   if (sessionId.value && userId.value) {
     try {
       await axios.post(`${API_BASE_URL}/realtime/session/end`, {
@@ -825,6 +1124,23 @@ const handleExit = async () => {
     } catch (e) {
       console.error("Session end error:", e);
     }
+  }
+
+  // 2. AI 추론 종료 (Redis 데이터 정리됨)
+  if (useRealData.value && userId.value) {
+    await stopAIInference();
+  }
+
+  // 3. 로컬 리소스 정리
+  if (stream.value) {
+    stream.value.getTracks().forEach((track) => track.stop());
+    stream.value = null;
+  }
+  if (intervalId.value) clearInterval(intervalId.value);
+  if (timerInterval.value) clearInterval(timerInterval.value);
+  if (socket.value) {
+    socket.value.onclose = null;
+    socket.value.close();
   }
 
   router.push("/lobby");
@@ -858,8 +1174,23 @@ onMounted(async () => {
   }, 1000);
 });
 
-onUnmounted(() => {
-  // AI 추론 종료 (비동기지만 cleanup이므로 await 없이 호출)
+onUnmounted(async () => {
+  // [Fix] 세션 종료가 아직 진행되지 않았다면 정리
+  // (endSessionAndRedirect나 handleExit에서 이미 처리했으면 스킵)
+  if (!isSessionEnding.value && sessionId.value && userId.value) {
+    isSessionEnding.value = true;
+    try {
+      // session/end를 먼저 호출하여 Redis 데이터 수집
+      await axios.post(`${API_BASE_URL}/realtime/session/end`, {
+        user_id: userId.value,
+        session_id: sessionId.value,
+      });
+    } catch (e) {
+      console.error("[onUnmounted] Session end error:", e);
+    }
+  }
+
+  // AI 추론 종료
   if (useRealData.value && userId.value) {
     stopAIInference();
   }
@@ -1053,6 +1384,33 @@ onUnmounted(() => {
   background: rgba(255, 255, 255, 0.2);
 }
 
+/* [DEV] 개발용 테스트 버튼 */
+.btn-dev {
+  background: rgba(0, 200, 100, 0.3);
+  border: 1px solid rgba(0, 255, 100, 0.6);
+  color: #0f0;
+  padding: 0 12px;
+  height: 36px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: 0.2s;
+  font-family: "Orbitron", sans-serif;
+}
+.btn-dev:hover {
+  background: rgba(0, 255, 100, 0.4);
+  transform: scale(1.05);
+}
+.btn-dev-set {
+  background: rgba(100, 100, 255, 0.3);
+  border-color: rgba(100, 150, 255, 0.6);
+  color: #8af;
+}
+.btn-dev-set:hover {
+  background: rgba(100, 150, 255, 0.4);
+}
+
 /* Bottom Status Panel */
 .bottom-status-panel {
   position: absolute;
@@ -1240,8 +1598,8 @@ onUnmounted(() => {
 .bar-graph-container {
   display: flex;
   justify-content: center;
-  gap: 40px;
-  padding: 10px 20px;
+  gap: 20px;
+  padding: 10px 10px;
   margin-bottom: 10px;
 }
 
@@ -1249,7 +1607,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 80px;
+  width: 70px;
 }
 
 .bar-label {
@@ -1260,7 +1618,7 @@ onUnmounted(() => {
 }
 
 .label-icon {
-  font-size: 1.5rem;
+  font-size: 1.2rem;
   margin-bottom: 2px;
 }
 
@@ -1279,10 +1637,10 @@ onUnmounted(() => {
 }
 
 .bar-track {
-  width: 50px;
-  height: 120px;
+  width: 40px;
+  height: 100px;
   background: rgba(255, 255, 255, 0.1);
-  border-radius: 25px;
+  border-radius: 20px;
   position: relative;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -1293,12 +1651,23 @@ onUnmounted(() => {
   bottom: 0;
   left: 0;
   width: 100%;
-  border-radius: 25px;
+  border-radius: 20px;
   transition: height 0.3s ease-out;
 }
 
+.bar-emg-left {
+  background: linear-gradient(to top, #ff6464, #ff9090);
+  box-shadow: 0 0 20px rgba(255, 100, 100, 0.5);
+}
+
+.bar-emg-right {
+  background: linear-gradient(to top, #6464ff, #9090ff);
+  box-shadow: 0 0 20px rgba(100, 100, 255, 0.5);
+}
+
+/* 스쿼트/사이드런지용 단일 EMG 바 */
 .bar-emg {
-  background: linear-gradient(to top, #ff6384, #ff9f40);
+  background: linear-gradient(to top, #ff6384, #ff9eb5);
   box-shadow: 0 0 20px rgba(255, 99, 132, 0.5);
 }
 
@@ -1308,9 +1677,9 @@ onUnmounted(() => {
 }
 
 .bar-value {
-  margin-top: 8px;
+  margin-top: 6px;
   font-family: "Orbitron", sans-serif;
-  font-size: 1.1rem;
+  font-size: 0.9rem;
   font-weight: 900;
   color: #fff;
 }
@@ -1319,27 +1688,86 @@ onUnmounted(() => {
   color: #4bc0c0;
 }
 
-/* Chart Container */
-.chart-container {
-  flex: 1;
-  min-height: 80px;
-  max-height: 100px;
+/* Dual Chart Container (L-EMG / R-EMG) */
+.dual-chart-container {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.1);
+  padding-top: 10px;
+  width: 100%;
+  overflow: hidden;
 }
 
-/* Metrics Summary */
+.chart-half {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chart-title {
+  font-family: "Orbitron", sans-serif;
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.6);
+  text-align: center;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+.chart-half:first-child .chart-title {
+  color: #ff6464;
+}
+
+.chart-half:last-child .chart-title {
+  color: #6464ff;
+}
+
+.chart-wrapper {
+  flex: 1;
+  min-height: 70px;
+  max-height: 90px;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+/* 스쿼트/사이드런지용 단일 차트 컨테이너 */
+.chart-container {
+  flex: 1;
+  min-height: 100px;
+  max-height: 130px;
+  margin-top: 10px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.1);
+  padding-top: 10px;
+}
+
+/* 스쿼트용 2개 바 그래프 레이아웃 */
+.bar-graph-two {
+  justify-content: center;
+  gap: 40px;
+}
+
+.bar-graph-two .bar-item {
+  width: 80px;
+}
+
+/* 메트릭스 요약 (L-EMG / R-EMG 표시) */
 .metrics-summary {
   display: flex;
   justify-content: center;
   gap: 30px;
-  padding-top: 10px;
-  border-top: 0.5px solid rgba(255, 255, 255, 0.1);
   margin-top: 10px;
+  padding-top: 8px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.1);
 }
 
 .metric-item {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 2px;
 }
 
 .metric-item .label {
@@ -1350,8 +1778,9 @@ onUnmounted(() => {
 
 .metric-item .value {
   font-family: "Orbitron", sans-serif;
-  font-size: 1rem;
+  font-size: 0.9rem;
   font-weight: 700;
+  color: #a5b4fc;
 }
 
 /* Responsive */

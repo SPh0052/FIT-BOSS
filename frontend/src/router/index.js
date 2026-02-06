@@ -57,6 +57,11 @@ const router = createRouter({
             path: '/general-mode',
             name: 'general-mode',
             component: () => import('../views/modes/GeneralModeView.vue')
+        },
+        {
+            path: '/result',
+            name: 'result',
+            component: () => import('../views/ResultView.vue')
         }
     ]
 })
