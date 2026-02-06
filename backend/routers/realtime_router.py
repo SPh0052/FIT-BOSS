@@ -20,7 +20,7 @@ from datetime import datetime
 import uuid
 
 from db.database import get_db
-from db.models import HealthLog, GameLog
+from db.models import HealthLog, GameLog, User, Sport
 from services.realtime_service import (
     realtime_service,
     RealtimeExerciseData,
@@ -34,7 +34,6 @@ router = APIRouter(tags=["Realtime Exercise"])
 class SessionStartReq(BaseModel):
     user_id: int
     sports_id: int
-    log_id: int
     boss_id: Optional[int] = None
     log_id: Optional[int] = None  # 게임 시작 시 받은 GameLog ID
 
@@ -56,9 +55,11 @@ class SessionEndRes(BaseModel):
     avg_emg: Optional[float] = None
     avg_accuracy: Optional[float] = None
     total_reps: Optional[int] = None
+    total_sets: Optional[int] = None  # [Fix] 세트 수 추가
     total_damage: Optional[int] = None
     duration_seconds: Optional[int] = None
     health_log_id: Optional[int] = None
+    burned_calories: Optional[float] = None
 
 
 class RealtimeDataReq(BaseModel):
@@ -165,6 +166,7 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                             # Redis에 프레임 키가 존재하는지 직접 확인
                             key = f"exercise:frame:{user_id}"
                             exists = await realtime_service.redis.exists(key)
+                            print(f"[DEBUG frame_poller] Polling Redis Key: '{key}' exists={exists}")
                             print(f"[WebSocket] Frame poller: {frame_count} frames sent in {poll_count} polls. "
                                   f"Redis key '{key}' exists={exists}")
 
@@ -184,9 +186,52 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
             nonlocal last_data_index
             data_count = 0
             cached_session_id = None  # 세션 ID 캐시 (Redis active_session 없어도 동작)
+            poll_loop_count = 0  # [DEBUG] 폴링 루프 카운터
+            no_data_streak = 0  # 데이터 없는 연속 폴링 횟수
+
+            # [상태 추적] Rep/Set 변화 감지용 (초기값 -1로 설정하여 0부터 감지)
+            last_rep_count = -1
+            last_set_count = -1
+
             try:
                 while True:
+                    poll_loop_count += 1
                     session_id = cached_session_id
+
+                    # [Fix] 캐시된 세션이 데이터 없이 30회(3초) 이상 지속되면 세션 재탐색
+                    if cached_session_id and no_data_streak >= 30:
+                        # Step 1: active_session에서 세션 변경 확인
+                        session = await realtime_service.get_active_session(user_id)
+                        resolved = False
+                        if session:
+                            new_sid = session.get("session_id")
+                            if new_sid and new_sid != cached_session_id:
+                                print(f"[data_poller] Session changed: {cached_session_id[:8]}... → {new_sid[:8]}...")
+                                cached_session_id = new_sid
+                                session_id = new_sid
+                                last_data_index = 0
+                                no_data_streak = 0
+                                resolved = True
+
+                        # Step 2: active_session이 같은데 데이터가 없으면 → 실제 data 키 직접 탐색
+                        # (세션 ID 불일치: 고아 AI 프로세스가 다른 세션 ID로 데이터를 쓰고 있을 수 있음)
+                        if not resolved and no_data_streak >= 50:
+                            try:
+                                data_keys = await realtime_service.redis.keys(f"exercise:data:{user_id}:*")
+                                for dk in data_keys:
+                                    dk_count = await realtime_service.redis.llen(dk)
+                                    if dk_count > 0:
+                                        found_sid = dk.split(":")[-1]
+                                        if found_sid != cached_session_id:
+                                            print(f"[data_poller] Session ID mismatch! active_session={cached_session_id[:8]}... "
+                                                  f"but data exists at {found_sid[:8]}... ({dk_count} items). Switching.")
+                                            cached_session_id = found_sid
+                                            session_id = found_sid
+                                            last_data_index = 0
+                                            no_data_streak = 0
+                                            break
+                            except Exception as scan_err:
+                                print(f"[data_poller] Data key scan error: {scan_err}")
 
                     # 활성 세션 확인 (캐시 없을 때만)
                     if not session_id:
@@ -207,11 +252,27 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                             except Exception:
                                 pass
 
+                    # [DEBUG] session_id 탐색 실패 시 로그
+                    if not session_id and poll_loop_count % 100 == 1:
+                        print(f"[DEBUG data_poller] user={user_id}: session_id NOT FOUND (poll #{poll_loop_count})")
+
                     if session_id:
+                        # [DEBUG] 폴링하는 키 명시적 출력 (User 요청사항)
+                        if poll_loop_count % 100 == 1:
+                            target_key = f"exercise:data:{user_id}:{session_id}"
+                            print(f"[DEBUG data_poller] Polling Redis Key: '{target_key}' for user={user_id}")
+                            
                         # 새로운 데이터만 가져오기 (last_data_index 이후)
                         current_count = await realtime_service.get_metrics_count(user_id, session_id)
 
+                        # [DEBUG] 10초마다 데이터 폴링 상태 로그
+                        if poll_loop_count % 100 == 1:
+                            print(f"[DEBUG data_poller] user={user_id}, session={session_id[:8]}..., "
+                                  f"current_count={current_count}, last_idx={last_data_index}, "
+                                  f"sent={data_count}")
+
                         if current_count > last_data_index:
+                            no_data_streak = 0  # 데이터 수신 → 리셋
                             # 새로운 데이터만 가져오기
                             new_data_raw = await realtime_service.redis.lrange(
                                 f"exercise:data:{user_id}:{session_id}",
@@ -219,10 +280,31 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                                 current_count - 1
                             )
 
+                            last_ws_msg = None  # [Fix] NameError 방지용 초기화
                             for data_str in new_data_raw:
                                 try:
                                     data = json.loads(data_str)
                                     avg_emg = (data.get("left_emg", 0) + data.get("right_emg", 0)) // 2
+
+                                    current_rep = data.get("rep_count", 0)
+                                    current_set = data.get("set_count", 1)
+
+                                    # Rep 증가 감지 -> Rep 완료 처리
+                                    if last_rep_count != -1 and current_rep > last_rep_count:
+                                        try:
+                                            await realtime_service.process_rep_completion(user_id, session_id, current_rep)
+                                        except Exception as rep_err:
+                                            print(f"[data_poller] process_rep_completion error (non-fatal): {rep_err}")
+
+                                    # Set 증가 감지 -> Set 완료 처리
+                                    if last_set_count != -1 and current_set > last_set_count:
+                                        try:
+                                            await realtime_service.process_set_completion(user_id, session_id, last_set_count)
+                                        except Exception as set_err:
+                                            print(f"[data_poller] process_set_completion error (non-fatal): {set_err}")
+
+                                    last_rep_count = current_rep
+                                    last_set_count = current_set
 
                                     ws_msg = {
                                         "type": "REALTIME_DATA",
@@ -230,8 +312,8 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                                         "right_emg": data.get("right_emg", 0),
                                         "avg_emg": avg_emg,
                                         "accuracy": data.get("accuracy", 0),
-                                        "rep_count": data.get("rep_count", 0),
-                                        "set_count": data.get("set_count", 1),
+                                        "rep_count": current_rep,
+                                        "set_count": current_set,
                                         "phase": data.get("phase", "UNKNOWN"),
                                         "timestamp": data.get("timestamp"),
                                     }
@@ -240,14 +322,29 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                                         ws_msg["errors"] = data["errors"]
                                         ws_msg["error_detected"] = data.get("error_detected", False)
                                     await websocket.send_json(ws_msg)
+                                    last_ws_msg = ws_msg
                                     data_count += 1
                                 except json.JSONDecodeError:
+                                    continue
+                                except Exception as item_err:
+                                    print(f"[data_poller] Error processing data item (non-fatal): {item_err}")
+                                    import traceback
+                                    traceback.print_exc()
                                     continue
 
                             last_data_index = current_count
 
+                            if data_count <= 3 and last_ws_msg:
+                                print(f"[DEBUG data_poller] Data #{data_count} sent to user {user_id}: "
+                                      f"L_EMG={last_ws_msg.get('left_emg')}, R_EMG={last_ws_msg.get('right_emg')}, "
+                                      f"avg_emg={last_ws_msg.get('avg_emg')}, acc={last_ws_msg.get('accuracy')}, "
+                                      f"phase={last_ws_msg.get('phase')}")
                             if data_count == 1:
-                                print(f"[WebSocket] First data sent to user {user_id}")
+                                # 초기값 설정 (첫 데이터 수신 시)
+                                if last_rep_count == -1: last_rep_count = 0
+                                if last_set_count == -1: last_set_count = 1
+                        else:
+                            no_data_streak += 1  # 데이터 없음 → 카운터 증가
 
                     await asyncio.sleep(DATA_POLL_INTERVAL)
 
@@ -255,6 +352,8 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                 print(f"[WebSocket] Data poller cancelled for user {user_id}")
             except Exception as e:
                 print(f"[WebSocket] Data poller error: {e}")
+                import traceback
+                traceback.print_exc()
 
         # ============================================================
         # Task 3: Redis Pub/Sub 구독 (Unity SET_COMPLETE 등)
@@ -370,6 +469,15 @@ async def end_exercise_session(req: SessionEndReq, db: Session = Depends(get_db)
             message="세션 데이터가 없습니다."
         )
 
+    # 칼로리 계산 (ACSM 공식: MET × 3.5 × 체중(kg) × 분 ÷ 200)
+    MET_VALUES = {1: 5.0, 2: 3.5, 3: 5.0}  # squat, dumbbell_curl, side_lunge
+    met = MET_VALUES.get(summary.sports_id, 5.0)
+
+    user = db.query(User).filter(User.user_id == summary.user_id).first()
+    weight_kg = user.weight if user and user.weight else 70.0
+    duration_minutes = summary.duration_seconds / 60.0
+    burned_calories = round(met * 3.5 * weight_kg * duration_minutes / 200, 1)
+
     # health_logs에 저장
     try:
         health_log = HealthLog(
@@ -382,17 +490,20 @@ async def end_exercise_session(req: SessionEndReq, db: Session = Depends(get_db)
             accuracy_score=int(summary.avg_accuracy)
         )
         db.add(health_log)
-        db.flush() # ID 생성을 위해 flush
-        
-        # [추가] GameLog와 연결 (AI가 데이터를 저장하면 GameLog가 이를 참조)
+        db.flush()  # ID 생성을 위해 flush
+
+        # GameLog와 연결 (AI가 데이터를 저장하면 GameLog가 이를 참조)
+        game_log = None
         try:
             log_id = int(req.session_id)
             game_log = db.query(GameLog).filter(GameLog.log_id == log_id).first()
             if game_log:
                 game_log.health_log_id = health_log.health_log_id
+                game_log.burned_calories = burned_calories
+                game_log.play_time = summary.duration_seconds
                 print(f"[Session End] GameLog({log_id}) linked to HealthLog({health_log.health_log_id})")
         except ValueError:
-            pass # session_id가 int가 아니면 무시 (테스트 등)
+            pass  # session_id가 int가 아니면 무시 (테스트 등)
 
         db.commit()
         db.refresh(health_log)
@@ -403,9 +514,11 @@ async def end_exercise_session(req: SessionEndReq, db: Session = Depends(get_db)
             avg_emg=summary.avg_emg,
             avg_accuracy=summary.avg_accuracy,
             total_reps=summary.total_reps,
+            total_sets=summary.total_sets,  # [Fix] 세트 수도 반환
             total_damage=summary.total_damage,
             duration_seconds=summary.duration_seconds,
-            health_log_id=health_log.health_log_id
+            health_log_id=health_log.health_log_id,
+            burned_calories=burned_calories,
         )
 
     except Exception as e:
@@ -613,6 +726,7 @@ class AIStartReq(BaseModel):
     exercise_type: str  # squat, dumbbell_curl, side_lunge
     session_id: Optional[str] = None
     camera_index: int = 0
+    target_reps: int = 3  # 1세트당 목표 횟수
 
 
 class AIStopReq(BaseModel):
@@ -636,7 +750,8 @@ async def start_ai_inference(req: AIStartReq):
         user_id=req.user_id,
         exercise_type=req.exercise_type,
         session_id=session_id,
-        camera_index=req.camera_index
+        camera_index=req.camera_index,
+        target_reps=req.target_reps,
     )
 
     return result
@@ -704,3 +819,58 @@ async def get_ai_logs(user_id: int, lines: int = 50):
             }
     except Exception as e:
         return {"success": False, "message": str(e), "logs": ""}
+
+
+# ========== 결과 페이지 API ==========
+@router.get("/api/v1/realtime/result/{health_log_id}")
+async def get_exercise_result(health_log_id: int, db: Session = Depends(get_db)):
+    """
+    운동 결과 조회 (결과 페이지용)
+
+    - health_log_id로 운동 기록 조회
+    - 칼로리를 MET 기반으로 계산
+    - 운동 종목 이름 포함
+    """
+    health_log = db.query(HealthLog).filter(
+        HealthLog.health_log_id == health_log_id
+    ).first()
+
+    if not health_log:
+        raise HTTPException(status_code=404, detail="운동 기록을 찾을 수 없습니다.")
+
+    # 운동 종목 이름
+    sport = db.query(Sport).filter(Sport.sports_id == health_log.sports_id).first()
+    sport_name = sport.name if sport else "운동"
+
+    # 사용자 체중 (칼로리 계산용)
+    user = db.query(User).filter(User.user_id == health_log.user_id).first()
+    weight_kg = user.weight if user and user.weight else 70.0
+
+    # GameLog에서 추가 정보 가져오기 (duration, calories, score)
+    game_log = db.query(GameLog).filter(
+        GameLog.health_log_id == health_log_id
+    ).first()
+
+    duration_seconds = game_log.play_time if game_log and game_log.play_time else 0
+    score = game_log.score if game_log and game_log.score else 0
+
+    # 칼로리 계산 (ACSM 공식: MET × 3.5 × 체중(kg) × 분 ÷ 200)
+    MET_VALUES = {1: 5.0, 2: 3.5, 3: 5.0}
+    met = MET_VALUES.get(health_log.sports_id, 5.0)
+    burned_calories = game_log.burned_calories if game_log and game_log.burned_calories else round(
+        met * 3.5 * weight_kg * (duration_seconds / 60.0) / 200, 1
+    )
+
+    return {
+        "health_log_id": health_log.health_log_id,
+        "sports_id": health_log.sports_id,
+        "sport_name": sport_name,
+        "muscle_activity": health_log.muscle_activity or 0,
+        "accuracy_score": health_log.accuracy_score or 0,
+        "set_count": health_log.set_count or 0,
+        "rep_count": health_log.count or 0,
+        "burned_calories": burned_calories,
+        "duration_seconds": duration_seconds,
+        "score": score,
+        "recorded_at": health_log.recorded_at.isoformat() if health_log.recorded_at else None,
+    }

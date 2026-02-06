@@ -96,12 +96,53 @@ class AIInferenceService:
         # 기본값 반환
         return possible_paths[-1]
 
+    def _kill_orphan_processes(self, user_id: int):
+        """
+        고아(orphan) AI 프로세스 강제 종료
+
+        백엔드 재시작 시 active_processes 딕셔너리가 초기화되어
+        이전에 실행된 AI 프로세스를 추적할 수 없음.
+        시스템 프로세스 목록에서 realtime_exercise_runner.py --user_id {user_id}를
+        실행 중인 프로세스를 찾아 강제 종료.
+        """
+        try:
+            if os.name == 'nt':
+                # Windows: PowerShell로 프로세스 검색 및 종료
+                ps_cmd = (
+                    f"Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | "
+                    f"Where-Object {{ $_.CommandLine -like '*realtime_exercise_runner*--user_id {user_id}*' }} | "
+                    f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force; "
+                    f"Write-Host \"Killed PID=$($_.ProcessId)\" }}"
+                )
+                result = subprocess.run(
+                    ['powershell.exe', '-Command', ps_cmd],
+                    capture_output=True, text=True, timeout=10
+                )
+                if result.stdout.strip():
+                    for line in result.stdout.strip().split('\n'):
+                        print(f"[AIService] {line.strip()}")
+                else:
+                    print(f"[AIService] No orphan processes found for user {user_id}")
+            else:
+                # Linux/Mac: pkill 사용
+                subprocess.run(
+                    ['pkill', '-f', f'realtime_exercise_runner.*--user_id {user_id}'],
+                    timeout=5
+                )
+                print(f"[AIService] Sent pkill for orphan processes (user {user_id})")
+
+        except subprocess.TimeoutExpired:
+            print(f"[AIService] Orphan process search timed out for user {user_id}")
+        except Exception as e:
+            print(f"[AIService] Orphan cleanup warning: {e}")
+
     async def start_inference(
         self,
         user_id: int,
         exercise_type: str,
         session_id: str,
-        camera_index: int = 0
+        camera_index: int = 0,
+        target_reps: int = 3,
     ) -> Dict:
         """
         AI 추론 프로세스 시작
@@ -141,6 +182,12 @@ class AIInferenceService:
             print(f"[AIService] Stopping existing process for user {user_id}")
             await self.stop_inference(user_id)
 
+        # [Fix] 고아 프로세스 강제 종료 (백엔드 재시작 후에도 이전 AI 프로세스 정리)
+        print(f"[AIService] Checking for orphan AI processes for user {user_id}...")
+        self._kill_orphan_processes(user_id)
+        # 카메라 해제 대기 (프로세스 종료 후 카메라 핸들 해제에 시간 필요)
+        await asyncio.sleep(1)
+
         # 스크립트 경로 확인
         script_path = os.path.join(self.script_dir, "realtime_exercise_runner.py")
         print(f"[AIService] Script path: {script_path}")
@@ -167,6 +214,7 @@ class AIInferenceService:
                 "--user_id", str(user_id),
                 "--session_id", session_id,
                 "--camera", str(camera_index),
+                "--target_reps", str(target_reps),
             ]
 
             print(f"[AIService] Command: {' '.join(cmd)}")

@@ -102,6 +102,14 @@ async def lifespan(app: FastAPI):
     scheduler.start()
     print("[Server] Scheduler started")
 
+    # Redis 설정 (BGSAVE 에러 무시)
+    try:
+        from db.database import redis_client
+        await redis_client.config_set("stop-writes-on-bgsave-error", "no")
+        print("[Redis] Config set: stop-writes-on-bgsave-error = no")
+    except Exception as e:
+        print(f"[Redis] Config set failed: {e}")
+
     yield  # 서버 실행 중
 
     # 서버 종료 시: 스케줄러 종료
