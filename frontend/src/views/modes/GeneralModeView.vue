@@ -1,13 +1,11 @@
 <template>
   <div class="general-mode-container">
-    <!-- 1. AI 처리된 영상 프레임 (Canvas) -->
     <canvas
       ref="canvasElement"
       class="ai-canvas"
       :class="{ 'hidden': !hasAIFrame && !useRealData }"
     ></canvas>
 
-    <!-- 2. 로컬 웹캠 피드 (폴백 모드일 때만) -->
     <video
       ref="videoElement"
       class="webcam-feed"
@@ -17,17 +15,14 @@
       muted
     ></video>
 
-    <!-- 3. AI 로딩 상태 (AI 모드이지만 프레임이 아직 없을 때) -->
     <div class="ai-loading" v-if="useRealData && !hasAIFrame">
       <div class="loading-spinner"></div>
       <div class="loading-text">AI 카메라 연결 중...</div>
       <div class="loading-sub">{{ exerciseConfig.name }} 모델 로딩</div>
     </div>
 
-    <!-- Dark overlay for better text visibility -->
     <div class="overlay-dim"></div>
 
-    <!-- 2. Header / Top Bar -->
     <header class="top-status-bar">
       <div class="exercise-badge">
         <span class="badge-icon">{{ exerciseConfig.icon }}</span>
@@ -39,7 +34,6 @@
       <button class="btn-close" @click="handleExit">EXIT</button>
     </header>
 
-    <!-- 오류 경고 배너 -->
     <transition name="error-slide">
       <div class="error-alert-bar" v-if="errorDetected">
         <div class="error-alert-icon">&#9888;</div>
@@ -56,9 +50,7 @@
       </div>
     </transition>
 
-    <!-- 3. Bottom Area: Unified Reps & AI Coach -->
     <footer class="bottom-status-panel glass-panel">
-      <!-- Repetition Counter -->
       <div class="counter-section">
         <div class="counter-label">REPS</div>
         <div class="counter-value">
@@ -68,10 +60,8 @@
         <div class="set-info">SET {{ setCheck }}</div>
       </div>
 
-      <!-- Divider -->
       <div class="panel-divider"></div>
 
-      <!-- AI Feedback -->
       <div class="feedback-section">
         <div class="feedback-label">AI COACH</div>
         <div class="feedback-text" :class="{ 'text-warn': isWarn }">
@@ -80,13 +70,10 @@
       </div>
     </footer>
 
-    <!-- 4. Right Panel: Reference & Real-time Analysis -->
     <div class="right-panel">
-      <!-- Reference Pose (Top-Right) -->
       <div class="reference-box glass-panel">
         <div class="panel-header">REFERENCE POSE</div>
         <div class="reference-content">
-          <!-- Dynamic Image Display based on exercise type -->
           <div class="model-display" v-if="exerciseConfig.image">
             <img
               :src="exerciseConfig.image"
@@ -96,7 +83,6 @@
             />
             <div class="pose-label">{{ exerciseConfig.name }}</div>
           </div>
-          <!-- Text Fallback -->
           <div class="model-placeholder" v-else>
             <span class="model-icon">{{ exerciseConfig.icon }}</span>
             <span>{{ exerciseConfig.name }}</span>
@@ -104,13 +90,10 @@
         </div>
       </div>
 
-      <!-- Real-time Analysis: Bar Graphs (Bottom-Right) -->
       <div class="chart-box glass-panel">
         <div class="panel-header">REAL-TIME ANALYSIS</div>
 
-        <!-- Bar Graph Section -->
         <div class="bar-graph-container">
-          <!-- EMG Bar (Left) -->
           <div class="bar-item">
             <div class="bar-label">
               <span class="label-icon">💪</span>
@@ -127,7 +110,6 @@
             </div>
           </div>
 
-          <!-- Accuracy Bar (Right) -->
           <div class="bar-item">
             <div class="bar-label">
               <span class="label-icon">🎯</span>
@@ -145,12 +127,10 @@
           </div>
         </div>
 
-        <!-- Line Chart (optional, below bars) -->
         <div class="chart-container">
           <Line :data="chartData" :options="chartOptions" />
         </div>
 
-        <!-- Metrics Summary -->
         <div class="metrics-summary">
           <div class="metric-item">
             <span class="label">L-EMG</span>
@@ -249,8 +229,8 @@ const useRealData = ref(true); // true: 백엔드 WebSocket 사용
 
 // -- 상태 변수 (State Variables) --
 const videoElement = ref(null);
-const canvasElement = ref(null);  // AI 프레임 렌더링용 Canvas
-const hasAIFrame = ref(false);    // AI 프레임 수신 여부
+const canvasElement = ref(null);    // AI 프레임 렌더링용 Canvas
+const hasAIFrame = ref(false);      // AI 프레임 수신 여부
 const stream = ref(null);
 const intervalId = ref(null);
 const timerInterval = ref(null);
@@ -261,6 +241,13 @@ const socket = shallowRef(null);
 // Canvas 렌더링용 Image 객체 - Vue 반응형에서 제외
 let frameImage = null;  // onMounted에서 초기화
 let canvasCtx = null;   // Canvas 2D context 캐싱
+
+// ============================================================
+// [Web Ver.] 프레임 전송을 위한 변수 (캡처용)
+// ============================================================
+let captureCanvas = null;
+let captureCtx = null;
+let sendInterval = null;
 
 // ============================================================
 // 렌더링 최적화 (requestAnimationFrame 기반 큐 관리)
@@ -379,9 +366,10 @@ const getUserId = async () => {
   }
 };
 
-// 웹캠 시작
+// 웹캠 시작 (브라우저 권한 획득)
 const startWebcam = async () => {
   try {
+    // 배포 환경 호환성을 위해 facingMode 설정
     stream.value = await navigator.mediaDevices.getUserMedia({
       video: { width: 1280, height: 720, facingMode: "user" },
     });
@@ -390,7 +378,7 @@ const startWebcam = async () => {
     }
   } catch (err) {
     console.error("Webcam Error:", err);
-    Swal.fire("Camera Error", "카메라를 실행할 수 없습니다.", "error");
+    Swal.fire("Camera Error", "카메라를 실행할 수 없습니다. 권한을 확인해주세요.", "error");
   }
 };
 
@@ -410,7 +398,6 @@ const startSession = async () => {
     }
   } catch (e) {
     console.error("Session Start Error:", e);
-    // 세션 시작 실패해도 로컬 session_id로 AI/WebSocket 흐름 유지
     sessionId.value = `fallback_${userId.value}_${Date.now()}`;
     console.warn("Using fallback session_id:", sessionId.value);
   }
@@ -449,63 +436,50 @@ const stopAIInference = async () => {
   }
 };
 
-// [WebSocket] 실제 데이터 수신 연결
+// [WebSocket] 실제 데이터 수신 연결 및 프레임 전송
 const connectWebSocket = () => {
   const wsProtocol = window.location.protocol === "https:" ? "wss" : "ws";
 
-  let host = "";
-  try {
-    const urlObj = new URL(API_BASE_URL);
-    host = urlObj.host;
-  } catch (e) {
-    host = window.location.host;
-  }
+  // 배포 환경 호스트 주소 파싱
+  let host = window.location.host; 
 
   const wsUrl = `${wsProtocol}://${host}/ws/exercise/${userId.value}`;
   console.log("Connecting to WebSocket:", wsUrl);
 
-  // WebSocket 객체를 markRaw로 감싸서 Vue 반응형 추적 제외
   const ws = markRaw(new WebSocket(wsUrl));
   socket.value = ws;
 
   ws.onopen = () => {
     console.log("WebSocket Connected");
+    // [중요] 연결 성공 시 프레임 전송 시작 (웹 환경 필수)
+    startSendingFrames();
   };
 
   ws.onmessage = (event) => {
     try {
       const data = JSON.parse(event.data);
 
-      // ping 메시지 무시
       if (data.type === "ping") return;
 
-      // ============================================================
-      // 메시지 타입별 분리 처리 (Redis Direct Read 아키텍처)
-      // - FRAME: 영상 프레임만 (별도 폴링)
-      // - REALTIME_DATA: 수치 데이터만 (별도 폴링)
-      // ============================================================
-
-      // 1. FRAME 타입 메시지 처리 (영상 전용)
+      // 1. FRAME 타입 메시지 처리
       if (data.type === "FRAME" && data.frame) {
         const now = performance.now();
-        // requestAnimationFrame 기반 렌더링 (브라우저 갱신 주기에 맞춤)
         if (now - lastFrameRenderTime >= FRAME_THROTTLE_INTERVAL) {
           lastFrameRenderTime = now;
           renderAIFrame(data.frame);
         } else {
-          // throttle 중이면 최신 프레임만 대기열에 저장 (이전 것 드롭)
           pendingFrame = data.frame;
         }
-        return;  // FRAME 처리 후 종료 (데이터 처리 스킵)
+        return; 
       }
 
-      // 2. REALTIME_DATA 타입 메시지 처리 (수치 데이터 전용)
+      // 2. REALTIME_DATA 타입 메시지 처리
       if (data.type === "REALTIME_DATA") {
         processRealtimeData(data);
         return;
       }
 
-      // 3. 레거시 지원: frame 필드가 포함된 통합 메시지 (하위 호환)
+      // 3. 레거시 통합 메시지 지원
       if (data.frame) {
         const now = performance.now();
         if (now - lastFrameRenderTime >= FRAME_THROTTLE_INTERVAL) {
@@ -516,7 +490,6 @@ const connectWebSocket = () => {
         }
       }
 
-      // 레거시: REALTIME_DATA가 아니어도 EMG/Accuracy 데이터가 있으면 처리
       if (data.left_emg !== undefined || data.accuracy !== undefined) {
         processRealtimeData(data);
       }
@@ -527,6 +500,7 @@ const connectWebSocket = () => {
 
   ws.onclose = () => {
     console.log("WebSocket Disconnected. Reconnecting in 3s...");
+    stopSendingFrames(); // 연결 끊김 -> 전송 중단
     setTimeout(() => {
       if (useRealData.value) connectWebSocket();
     }, 3000);
@@ -537,58 +511,84 @@ const connectWebSocket = () => {
   };
 };
 
-// Throttled 데이터 처리 (Vue 반응형 업데이트 최적화)
+// [신규] 프레임 전송 함수 (웹캠 영상을 서버로 쏨)
+const startSendingFrames = () => {
+  // 중복 실행 방지
+  if (sendInterval) clearInterval(sendInterval);
+  
+  // 캡처용 캔버스 생성 (메모리상에만 존재)
+  if (!captureCanvas) {
+    captureCanvas = document.createElement('canvas');
+    captureCanvas.width = 640;  // 전송 해상도 (적절한 크기로 조절)
+    captureCanvas.height = 480;
+    captureCtx = captureCanvas.getContext('2d');
+  }
+
+  // 약 15~20fps로 전송 (66ms 간격)
+  // 너무 빠르면 네트워크/서버 부하 발생
+  sendInterval = setInterval(() => {
+    if (!socket.value || socket.value.readyState !== WebSocket.OPEN) return;
+    if (!videoElement.value || videoElement.value.readyState < 2) return; // 비디오 준비 안됨
+
+    // 1. 현재 비디오 프레임을 캔버스에 그림
+    captureCtx.drawImage(videoElement.value, 0, 0, captureCanvas.width, captureCanvas.height);
+    
+    // 2. JPEG Base64 변환 (화질 0.5)
+    const base64Data = captureCanvas.toDataURL('image/jpeg', 0.5);
+    
+    // 3. 데이터 전송 (헤더 제거 로직 포함)
+    // 백엔드가 "data:image/jpeg;base64," 헤더를 처리하는지 확인 필요.
+    // 보통은 헤더를 떼고 보내거나, JSON 전체를 보냄. 여기서는 JSON으로 보냄.
+    const payload = JSON.stringify({
+      type: "FRAME",
+      // 헤더 제거가 필요하다면 .split(',')[1] 사용. 현재는 통째로 전송.
+      image: base64Data 
+    });
+    
+    socket.value.send(payload);
+    
+  }, 66);
+};
+
+// 프레임 전송 중단
+const stopSendingFrames = () => {
+  if (sendInterval) {
+    clearInterval(sendInterval);
+    sendInterval = null;
+  }
+};
+
+// Throttled 데이터 처리
 const processRealtimeData = (data) => {
   const now = performance.now();
-
-  // 데이터 저장 (최신 데이터만 유지)
   pendingData = data;
-
-  // Throttling: 일정 간격 이내면 업데이트 스킵
   if (now - lastDataUpdateTime < DATA_UPDATE_INTERVAL) {
     return;
   }
-
-  // Vue 상태 업데이트 수행
   lastDataUpdateTime = now;
   applyDataToVueState(pendingData);
   pendingData = null;
 };
 
-// 실제 Vue 상태 업데이트 (배치 처리)
+// 실제 Vue 상태 업데이트
 const applyDataToVueState = (data) => {
-  // 1. 좌/우 EMG 업데이트
-  if (data.left_emg !== undefined) {
-    leftEMG.value = data.left_emg;
-  }
-  if (data.right_emg !== undefined) {
-    rightEMG.value = data.right_emg;
-  }
+  if (data.left_emg !== undefined) leftEMG.value = data.left_emg;
+  if (data.right_emg !== undefined) rightEMG.value = data.right_emg;
 
-  // 2. 평균 EMG 및 정확도 업데이트
   const avgEmg = data.avg_emg || Math.round((data.left_emg + data.right_emg) / 2);
   const accuracy = data.accuracy !== undefined ? data.accuracy : 0;
 
   currentEMG.value = avgEmg;
   currentAccuracy.value = accuracy;
 
-  // 3. 차트 데이터 업데이트 (새 배열로 교체 - shallowRef 트리거)
   const newEmgData = [...emgDataPoints.value.slice(1), avgEmg];
   const newAccData = [...accDataPoints.value.slice(1), accuracy];
   emgDataPoints.value = newEmgData;
   accDataPoints.value = newAccData;
 
-  // 4. 카운트 업데이트
-  if (data.rep_count !== undefined) {
-    repCount.value = data.rep_count;
-  }
+  if (data.rep_count !== undefined) repCount.value = data.rep_count;
+  if (data.set_count !== undefined) setCheck.value = data.set_count;
 
-  // 5. 세트 업데이트
-  if (data.set_count !== undefined) {
-    setCheck.value = data.set_count;
-  }
-
-  // 6. LSTM 오류 검출 결과 처리 (Phase 기반 필터링)
   const errorLabels = {
     elbow_forward: "팔꿈치가 앞으로 나갑니다",
     body_swing: "몸 반동을 줄이세요",
@@ -597,7 +597,6 @@ const applyDataToVueState = (data) => {
     weight_shift: "좌우 균형을 맞추세요",
   };
 
-  // Phase 기반 오류 필터: READY/UNKNOWN에서는 오류 표시 안 함
   const currentPhase = data.phase || "UNKNOWN";
   const isActivePhase = !["READY", "UNKNOWN"].includes(currentPhase);
 
@@ -612,20 +611,17 @@ const applyDataToVueState = (data) => {
     errorDetected.value = detected.length > 0;
     errorList.value = detected;
 
-    // 오류가 있으면 가장 확률 높은 오류를 피드백으로
     if (detected.length > 0) {
       const top = detected.sort((a, b) => b.prob - a.prob)[0];
       feedbackText.value = top.label;
       isWarn.value = true;
-      return;  // 오류 피드백 우선
+      return;
     }
   } else if (!isActivePhase) {
-    // READY/UNKNOWN에서는 오류 상태 초기화
     errorDetected.value = false;
     errorList.value = [];
   }
 
-  // 7. 피드백 텍스트 (Phase 기반, 오류 없을 때)
   if (data.phase && data.phase !== "UNKNOWN") {
     const phaseText = {
       "READY": "준비 자세입니다.",
@@ -636,7 +632,6 @@ const applyDataToVueState = (data) => {
     feedbackText.value = phaseText[data.phase] || feedbackText.value;
   }
 
-  // 8. 경고 상태 업데이트
   if (accuracy < 50) {
     feedbackText.value = "자세를 조금 더 정확하게 잡아주세요!";
     isWarn.value = true;
@@ -648,18 +643,13 @@ const applyDataToVueState = (data) => {
   }
 };
 
-// ============================================================
-// AI 프레임 렌더링 (Drop-frame + requestAnimationFrame 최적화)
-// ============================================================
-
-// 실제 Canvas 그리기 작업 (requestAnimationFrame 내에서 호출)
+// AI 프레임 렌더링 로직 (Canvas)
 const drawFrameToCanvas = () => {
   if (!pendingFrame || !canvasElement.value || !frameImage) {
     isRendering = false;
     return;
   }
 
-  // Canvas context 캐싱
   if (!canvasCtx) {
     canvasCtx = canvasElement.value.getContext("2d", { alpha: false });
   }
@@ -667,9 +657,7 @@ const drawFrameToCanvas = () => {
   const canvas = canvasElement.value;
   const ctx = canvasCtx;
 
-  // 이미지 로드 완료 핸들러
   frameImage.onload = () => {
-    // 브라우저 갱신 주기에 맞춰 그리기
     animationFrameId = requestAnimationFrame(() => {
       const containerWidth = window.innerWidth;
       const containerHeight = window.innerHeight;
@@ -685,29 +673,24 @@ const drawFrameToCanvas = () => {
         drawHeight = containerWidth / imgRatio;
       }
 
-      // Canvas 크기 업데이트 (변경 시에만)
       if (canvas.width !== containerWidth || canvas.height !== containerHeight) {
         canvas.width = containerWidth;
         canvas.height = containerHeight;
       }
 
-      // 중앙 정렬하여 그리기
       const offsetX = (containerWidth - drawWidth) / 2;
       const offsetY = (containerHeight - drawHeight) / 2;
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(frameImage, offsetX, offsetY, drawWidth, drawHeight);
 
-      // AI 프레임 수신 표시 (한 번만)
       if (!hasAIFrame.value) {
         hasAIFrame.value = true;
         console.log("[Canvas] AI frame rendering started (optimized)");
       }
 
-      // 렌더링 완료 - 다음 프레임 처리 가능
       isRendering = false;
 
-      // 대기 중인 새 프레임이 있으면 즉시 처리
       if (pendingFrame) {
         const nextFrame = pendingFrame;
         pendingFrame = null;
@@ -716,101 +699,70 @@ const drawFrameToCanvas = () => {
     });
   };
 
-  // 에러 핸들러
   frameImage.onerror = () => {
     isRendering = false;
     pendingFrame = null;
   };
 
-  // 현재 대기 중인 프레임 로드
   const currentFrame = pendingFrame;
-  pendingFrame = null;  // 처리 시작했으므로 대기열 비우기
+  pendingFrame = null;
   frameImage.src = `data:image/jpeg;base64,${currentFrame}`;
 };
 
-// AI 프레임을 Canvas에 렌더링 (Drop-frame 로직)
 const renderAIFrame = (base64Frame) => {
-  // Canvas나 Image가 없으면 스킵
   if (!canvasElement.value || !frameImage) return;
-
-  // ============================================================
-  // Drop-frame 로직: 최신 프레임만 대기열에 저장
-  // - 대기열에는 항상 최신 프레임 1개만 유지 (이전 것은 버림)
-  // - frameRenderLoop가 자동으로 대기열에서 가져와 렌더링
-  // ============================================================
   pendingFrame = base64Frame;
-
-  // 프레임 루프가 아직 시작되지 않았으면 시작
   if (!frameLoopActive) {
     frameLoopActive = true;
     frameRenderLoop();
   }
 };
 
-// ============================================================
-// requestAnimationFrame 기반 프레임 렌더링 루프
-// - 브라우저 갱신 주기(60fps)에 맞춰 자동 실행
-// - 대기 중인 프레임이 있으면 렌더링
-// - 없으면 다음 프레임까지 대기
-// ============================================================
 const frameRenderLoop = () => {
   if (!frameLoopActive) return;
-
-  // 다음 프레임 예약
   animationFrameId = requestAnimationFrame(() => {
     const now = performance.now();
-
-    // Throttle 간격 체크 + 대기 프레임 확인 + 렌더링 중 아님
     if (pendingFrame && !isRendering && (now - lastFrameRenderTime >= FRAME_THROTTLE_INTERVAL)) {
       lastFrameRenderTime = now;
       drawFrameToCanvas();
     }
-
-    // 루프 계속
     frameRenderLoop();
   });
 };
 
-// 차트 데이터 업데이트 (폴백 모드용)
 const updateChartData = (emg, acc) => {
   currentEMG.value = emg;
   currentAccuracy.value = acc;
-
-  // shallowRef이므로 새 배열로 교체해야 반응성 트리거
   const newEmgData = [...emgDataPoints.value.slice(1), emg];
   const newAccData = [...accDataPoints.value.slice(1), acc];
   emgDataPoints.value = newEmgData;
   accDataPoints.value = newAccData;
 };
 
-// AI 데이터 시뮬레이션 (Fallback)
 const simulateAIData = async () => {
   const emg = Math.floor(Math.random() * 40) + 30;
   const acc = Math.floor(Math.random() * 20) + 80;
-
   leftEMG.value = emg + Math.floor(Math.random() * 10 - 5);
   rightEMG.value = emg + Math.floor(Math.random() * 10 - 5);
-
   updateChartData(emg, acc);
-
   if (Math.random() > 0.95 && repCount.value < targetReps.value) {
     repCount.value++;
   }
 };
 
-// 나가기 처리 (Cleanup & Navigation)
 const handleExit = async () => {
-  // AI 추론 종료
   if (useRealData.value && userId.value) {
     await stopAIInference();
   }
-
   if (stream.value) {
     stream.value.getTracks().forEach((track) => track.stop());
     stream.value = null;
   }
   if (intervalId.value) clearInterval(intervalId.value);
   if (timerInterval.value) clearInterval(timerInterval.value);
+  
+  stopSendingFrames(); // 프레임 전송 중단
+
   if (socket.value) {
     socket.value.onclose = null;
     socket.value.close();
@@ -835,21 +787,22 @@ onMounted(async () => {
   userId.value = await getUserId();
   await startSession();
 
-  // Canvas 렌더링용 Image 객체 초기화 (markRaw로 Vue 반응형 제외)
   frameImage = markRaw(new Image());
 
-  // AI 모드: 웹캠은 AI가 사용, 프론트는 AI 프레임만 수신
-  // 폴백 모드: 로컬 웹캠 사용
+  // [수정됨] 1. 무조건 카메라 먼저 켭니다 (브라우저 정책)
+  console.log("[Mount] Requesting Camera Access...");
+  await startWebcam();
+
+  // [수정됨] 2. 그 다음 AI/소켓 연결
   if (useRealData.value) {
-    console.log("[Mount] Starting AI mode - camera handled by AI process");
+    console.log("[Mount] Starting AI mode (Web Ver.)");
     connectWebSocket();
-    // WebSocket 연결 후 AI 시작 (순서 중요!)
+    // AI 추론 시작
     setTimeout(async () => {
       await startAIInference();
     }, 500);
   } else {
-    console.log("[Mount] Starting fallback mode - local webcam");
-    await startWebcam();
+    console.log("[Mount] Starting fallback mode");
     intervalId.value = setInterval(simulateAIData, 500);
   }
 
@@ -859,10 +812,11 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
-  // AI 추론 종료 (비동기지만 cleanup이므로 await 없이 호출)
   if (useRealData.value && userId.value) {
     stopAIInference();
   }
+
+  stopSendingFrames(); // 전송 타이머 정리
 
   if (stream.value) {
     stream.value.getTracks().forEach((track) => track.stop());
@@ -870,20 +824,19 @@ onUnmounted(() => {
   if (intervalId.value) clearInterval(intervalId.value);
   if (timerInterval.value) clearInterval(timerInterval.value);
   if (socket.value) {
-    // WebSocket 이벤트 핸들러 정리 후 닫기
     socket.value.onclose = null;
     socket.value.onerror = null;
     socket.value.onmessage = null;
     socket.value.close();
   }
 
-  // Canvas 및 Image 객체 정리
   frameImage = null;
   canvasCtx = null;
   pendingData = null;
+  captureCanvas = null; // 캡처 캔버스 정리
+  captureCtx = null;
 
-  // 렌더링 최적화 리소스 정리
-  frameLoopActive = false;  // 프레임 루프 중지
+  frameLoopActive = false;
   if (animationFrameId) {
     cancelAnimationFrame(animationFrameId);
     animationFrameId = null;
@@ -892,7 +845,6 @@ onUnmounted(() => {
   pendingFrame = null;
 });
 </script>
-
 <style scoped>
 /* Fonts */
 @import url("https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Pretendard:wght@300;400;700&display=swap");
