@@ -28,7 +28,6 @@ from services.realtime_service import (
 from utils.connection_manager import manager
 
 router = APIRouter(tags=["Realtime WebSocket"])
-api_router = APIRouter(tags=["Realtime API"])
 
 
 # ========== Schemas ==========
@@ -418,7 +417,7 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
 
 
 # ========== REST Endpoints ==========
-@api_router.post(
+@router.post(
     "/realtime/session/start",
     response_model=SessionStartRes,
     status_code=status.HTTP_201_CREATED
@@ -453,7 +452,7 @@ async def start_exercise_session(req: SessionStartReq):
     )
 
 
-@api_router.post("/realtime/session/end", response_model=SessionEndRes)
+@router.post("/realtime/session/end", response_model=SessionEndRes)
 async def end_exercise_session(req: SessionEndReq, db: Session = Depends(get_db)):
     """
     운동 세션 종료
@@ -531,7 +530,7 @@ async def end_exercise_session(req: SessionEndReq, db: Session = Depends(get_db)
         )
 
 
-@api_router.post("/realtime/data", response_model=RealtimeDataRes)
+@router.post("/realtime/data", response_model=RealtimeDataRes)
 async def receive_realtime_data(req: RealtimeDataReq):
     """
     [기존 호환용] AI에서 실시간 데이터 수신
@@ -566,7 +565,7 @@ async def receive_realtime_data(req: RealtimeDataReq):
         return RealtimeDataRes(success=False, message="Publish failed")
 
 
-@api_router.post("/realtime/frontend-data", response_model=RealtimeDataRes)
+@router.post("/realtime/frontend-data", response_model=RealtimeDataRes)
 async def receive_frontend_data(req: FrontendDataReq):
     """
     [DEPRECATED] AI → Redis Direct Write로 전환됨
@@ -629,7 +628,7 @@ async def receive_frontend_data(req: FrontendDataReq):
     return RealtimeDataRes(success=True, message="OK")
 
 
-@api_router.post("/realtime/set-complete", response_model=RealtimeDataRes)
+@router.post("/realtime/set-complete", response_model=RealtimeDataRes)
 async def receive_set_complete(req: SetCompleteReq):
     """
     [Unity용] 세트 완료 시 데미지 전송
@@ -674,7 +673,7 @@ def calculate_damage(avg_emg: int, accuracy: int) -> int:
 
 
 # ========== 상태 확인 ==========
-@api_router.get("/realtime/session/{user_id}")
+@router.get("/realtime/session/{user_id}")
 async def get_active_session(user_id: int):
     """현재 활성 세션 조회"""
     session = await realtime_service.get_active_session(user_id)
@@ -683,7 +682,7 @@ async def get_active_session(user_id: int):
     return {"active": False, "session": None}
 
 
-@api_router.get("/realtime/debug/frame/{user_id}")
+@router.get("/realtime/debug/frame/{user_id}")
 async def debug_frame_status(user_id: int):
     """[진단] Redis 프레임 데이터 존재 여부 확인"""
     frame_key = f"exercise:frame:{user_id}"
@@ -735,7 +734,7 @@ class AIStopReq(BaseModel):
     user_id: int
 
 
-@api_router.post("/realtime/ai/start")
+@router.post("/realtime/ai/start")
 async def start_ai_inference(req: AIStartReq):
     """
     [AI 추론] 시작
@@ -758,7 +757,7 @@ async def start_ai_inference(req: AIStartReq):
     return result
 
 
-@api_router.post("/realtime/ai/stop")
+@router.post("/realtime/ai/stop")
 async def stop_ai_inference(req: AIStopReq):
     """
     [AI 추론] 종료
@@ -770,7 +769,7 @@ async def stop_ai_inference(req: AIStopReq):
     return result
 
 
-@api_router.get("/realtime/ai/status/{user_id}")
+@router.get("/realtime/ai/status/{user_id}")
 async def get_ai_status(user_id: int):
     """
     [AI 추론] 상태 조회
@@ -780,7 +779,7 @@ async def get_ai_status(user_id: int):
     return ai_inference_service.get_status(user_id)
 
 
-@api_router.get("/realtime/ai/all")
+@router.get("/realtime/ai/all")
 async def get_all_ai_processes():
     """
     [AI 추론] 전체 활성 프로세스 조회 (관리용)
@@ -788,7 +787,7 @@ async def get_all_ai_processes():
     return ai_inference_service.get_all_active()
 
 
-@api_router.get("/realtime/ai/logs/{user_id}")
+@router.get("/realtime/ai/logs/{user_id}")
 async def get_ai_logs(user_id: int, lines: int = 50):
     """
     [AI 추론] 로그 조회 (디버깅용)
@@ -823,7 +822,7 @@ async def get_ai_logs(user_id: int, lines: int = 50):
 
 
 # ========== 결과 페이지 API ==========
-@api_router.get("/realtime/result/{health_log_id}")
+@router.get("/realtime/result/{health_log_id}")
 async def get_exercise_result(health_log_id: int, db: Session = Depends(get_db)):
     """
     운동 결과 조회 (결과 페이지용)
