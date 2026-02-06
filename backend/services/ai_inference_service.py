@@ -26,32 +26,27 @@ CONDA_BASE_PATH = os.environ.get("CONDA_BASE_PATH", r"C:\Users\SSAFY\miniforge3"
 
 def get_python_executable() -> str:
     """
-    현재 활성화된 가상환경 또는 Conda의 Python 실행 파일 경로 반환
+    현재 실행 중인 Python 경로가 venv 내부인지 확인하거나 절대 경로 반환
     """
-    # 1. 현재 실행 중인 Python 경로가 miniforge3 내부인지 확인
+    # 1. 가상환경(venv) 내부에서 실행 중이라면 해당 경로 우선 사용
     current_python = sys.executable
-    if "miniforge3" in current_python or "conda" in current_python.lower():
-        print(f"[AIService] Using current Python: {current_python}")
+    if "venv" in current_python:
         return current_python
 
-    # 2. CONDA_PREFIX 환경 변수 확인 (활성화된 가상환경)
+    # 2. Linux 배포 환경의 특정 경로 확인 (사용자 로그 기반)
+    linux_venv_python = "/var/lib/jenkins/workspace/test-BE-deploy/backend/venv/bin/python3"
+    if os.name != 'nt' and os.path.exists(linux_venv_python):
+        return linux_venv_python
+
+    # 3. Windows 환경 (기존 로직 유지)
     conda_prefix = os.environ.get("CONDA_PREFIX")
     if conda_prefix:
-        python_path = os.path.join(conda_prefix, "python.exe")
+        ext = ".exe" if os.name == 'nt' else ""
+        python_path = os.path.join(conda_prefix, f"python{ext}")
         if os.path.exists(python_path):
-            print(f"[AIService] Using CONDA_PREFIX Python: {python_path}")
             return python_path
 
-    # 3. Conda base 경로의 Python 사용
-    base_python = os.path.join(CONDA_BASE_PATH, "python.exe")
-    if os.path.exists(base_python):
-        print(f"[AIService] Using Conda base Python: {base_python}")
-        return base_python
-
-    # 4. 최후의 수단: 현재 Python
-    print(f"[AIService] Fallback to sys.executable: {current_python}")
     return current_python
-
 
 @dataclass
 class AIProcessInfo:
@@ -216,6 +211,7 @@ class AIInferenceService:
 
             # 환경 변수 복사 (현재 환경 전달)
             env = os.environ.copy()
+            env["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
             # PYTHONIOENCODING 설정으로 한글 출력 문제 방지
             env["PYTHONIOENCODING"] = "utf-8"
             print(f"[AIService] CONDA_PREFIX: {env.get('CONDA_PREFIX', 'Not set')}")
