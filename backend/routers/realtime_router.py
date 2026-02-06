@@ -397,16 +397,17 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                     # 프론트엔드에서 보낸 JSON 데이터 수신
                     message = await websocket.receive_json()
                     
-                    if message.get("type") == "FRAME":
-                        image_data = message.get("image")
-                        if image_data:
-                            # AI 프로세스가 읽을 수 있도록 Redis에 저장 (키: exercise:stream:{user_id})
-                            # ex=5 설정을 통해 데이터가 쌓이지 않고 5초 뒤 자동 삭제되게 함
-                            await realtime_service.redis.set(
-                                f"exercise:stream:{user_id}", 
-                                image_data, 
-                                ex=5
-                            )
+                    # 2. 만약 보낸 데이터가 영상 프레임(FRAME)이라면
+            if data.get("type") == "FRAME":
+                image_data = data.get("image")
+                if image_data:
+                    # 3. AI가 읽을 수 있도록 Redis에 '직접' 넣어줌 (이게 핵심!)
+                    # AI는 이 키(exercise:stream:1)를 실시간으로 감시하고 있습니다.
+                    await redis_client.set(
+                        f"exercise:stream:{user_id}", 
+                        image_data, 
+                        ex=5  # 5초 뒤 자동 삭제 (메모리 관리)
+                    )
                     
                     # 클라이언트에서 오는 다른 요청이 있다면 여기서 처리 가능
             except WebSocketDisconnect:

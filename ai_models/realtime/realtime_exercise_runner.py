@@ -42,6 +42,8 @@ from collections import deque
 import requests
 import redis
 
+print(f"[DEBUG] Protobuf Implementation: {os.environ.get('PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION')}")
+print(f"[DEBUG] Mediapipe solutions: {hasattr(mp, 'solutions')}")
 # ============================================================
 # 프레임 전송 설정 (Redis Direct Write - 화질 복구)
 # ============================================================
