@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     REDIS_HOST: str = "localhost"  # Docker 배포 시 'redis'로 변경 가능
     REDIS_PORT: int = 6379
     REDIS_DB: int = 0
+    
+    # ----------------------------------------------------------------
+    # 6. AI Inference & Adapter 설정
+    # ----------------------------------------------------------------
+    AI_PYTHON_PATH: Optional[str] = None  # AI 모델 실행용 Python 경로 (없으면 시스템 기본값 사용)
+    AI_MODELS_DIR: Optional[str] = None   # AI 모델 프로젝트 루트 디렉토리 (없으면 상대 경로 계산)
 
     class Config:
         """

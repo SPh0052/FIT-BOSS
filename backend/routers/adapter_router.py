@@ -32,6 +32,7 @@ from pydantic import BaseModel
 from db.database import get_db, redis_client
 from routers.account_router import get_current_user
 from db.models import User
+from config import settings
 
 # Redis 채널 (어댑터 리로드 신호용)
 ADAPTER_RELOAD_CHANNEL = "adapter:reload"
@@ -49,10 +50,19 @@ CALIBRATION_DIR = os.getenv('CALIBRATION_DIR', os.path.join(
 ))
 
 # AI 모델 디렉토리 (train_adapter.py 경로)
-AI_MODELS_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-    'ai_models', 'projects', '덤벨컬모델_경량화_ai모델'
-)
+def get_ai_models_dir():
+    if settings.AI_MODELS_DIR and os.path.exists(settings.AI_MODELS_DIR):
+        print(f"[AdapterRouter] Using configured AI_MODELS_DIR: {settings.AI_MODELS_DIR}")
+        return settings.AI_MODELS_DIR
+        
+    # 기본값: 상대 경로
+    default_dir = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+        'ai_models', 'projects', '덤벨컬모델_경량화_ai모델'
+    )
+    return default_dir
+
+AI_MODELS_DIR = get_ai_models_dir()
 
 # 학습 상태 관리 (메모리 기반 - 실제 서비스에서는 Redis 사용 권장)
 class TrainingStatus(str, Enum):
