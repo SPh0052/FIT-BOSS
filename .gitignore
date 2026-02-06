@@ -322,9 +322,15 @@ results/
 # ======================
 # Zone.Identifier 파일 (Windows 다운로드 메타데이터)
 *:Zone.Identifier
+*Zone.Identifier
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# ======================
+# Legacy / Unused (대용량)
+# ======================
+ai_models/MIA/
 
 # ======================
 # Jupyter Notebook
