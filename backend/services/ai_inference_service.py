@@ -21,8 +21,8 @@ import signal
 # ============================================================
 # Conda/Python 경로 설정
 # ============================================================
-# 사용자 환경에 맞는 Conda 기본 경로
-CONDA_BASE_PATH = r"C:\Users\SSAFY\miniforge3"
+# 사용자 환경에 맞는 Conda 기본 경로 (환경변수로 설정 가능)
+CONDA_BASE_PATH = os.environ.get("CONDA_BASE_PATH", r"C:\Users\SSAFY\miniforge3")
 
 def get_python_executable() -> str:
     """
@@ -76,25 +76,19 @@ class AIInferenceService:
 
     def _find_ai_script_dir(self) -> str:
         """AI 스크립트 디렉토리 찾기"""
-        # 가능한 경로들
-        possible_paths = [
-            # 개발 환경
-            os.path.join(os.path.dirname(__file__), "..", "..", "ai_models", "realtime"),
-            # 프로젝트 루트 기준
-            os.path.join(os.getcwd(), "ai_models", "realtime"),
-            # 절대 경로 (Windows)
-            r"C:\Users\SSAFY\Desktop\FIT-BOSS\깃\S14P11E102\ai_models\realtime",
-        ]
-
-        for path in possible_paths:
-            abs_path = os.path.abspath(path)
-            script_path = os.path.join(abs_path, "realtime_exercise_runner.py")
-            if os.path.exists(script_path):
-                print(f"[AIService] Found script at: {abs_path}")
-                return abs_path
-
-        # 기본값 반환
-        return possible_paths[-1]
+        # 현재 파일(backend/services/ai_inference_service.py) -> .../backend/services
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        
+        # 목표: .../ai_models/realtime
+        # backend/services/../../ai_models/realtime
+        script_dir = os.path.abspath(os.path.join(base_dir, "..", "..", "ai_models", "realtime"))
+        
+        if os.path.exists(script_dir):
+            print(f"[AIService] Found script dir at: {script_dir}")
+            return script_dir
+            
+        print(f"[AIService] WARNING: Script directory not found at {script_dir}")
+        return script_dir
 
     def _kill_orphan_processes(self, user_id: int):
         """
