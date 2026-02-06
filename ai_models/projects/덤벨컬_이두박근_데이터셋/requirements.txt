@@ -1,0 +1,56 @@
+# ============================================
+# FIT-BOSS AI Models - Requirements
+# ============================================
+# Python 3.10 권장
+#
+# 설치 순서:
+#   1. PyTorch 먼저 설치 (GPU 버전)
+#      pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118
+#   2. 나머지 패키지 설치
+#      pip install -r requirements.txt
+# ============================================
+
+# === 핵심 ML ===
+numpy<1.24
+scipy
+pandas
+scikit-learn
+scikit-image
+
+# === PyTorch 관련 ===
+# PyTorch는 위 명령어로 별도 설치
+torchgeometry
+
+# === 영상/포즈 추정 ===
+opencv-python
+mediapipe>=0.10.0
+
+# === 데이터 수집 (ESP32 연결) ===
+pyserial>=3.5
+
+# === 시각화 ===
+matplotlib
+imageio
+pillow
+tqdm
+
+# === SMPL / Body Models (MIA 원본용) ===
+smplx
+chumpy
+trimesh
+pyrender
+
+# === Config & Logging ===
+pyyaml
+python-benedict
+wandb
+
+# === 유틸리티 ===
+h5py
+colour
+requests
+six
+filterpy
+networkx
+joblib
+gdown

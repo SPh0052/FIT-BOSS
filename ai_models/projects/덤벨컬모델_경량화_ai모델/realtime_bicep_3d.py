@@ -87,7 +87,7 @@ NOISE_THRESHOLD = 5  # 5% 이하는 노이즈로 간주
 
 # 각도 기반 활성화: 모델 출력 대신 팔꿈치 각도로 직접 계산
 # True = 각도 기반 (좌우 완전 독립), False = 모델 기반 (기존 방식)
-USE_ANGLE_BASED_ACTIVATION = True
+USE_ANGLE_BASED_ACTIVATION = False
 
 # 각도 기반 활성화 파라미터
 ANGLE_MAX_ACTIVATION = 60   # 이 각도에서 최대 활성도 (60도 = 팔 완전히 굽힘)
@@ -553,10 +553,10 @@ hot_reload_manager = None  # 레거시 fallback (Polling)
 USE_PERSONALIZED = USE_PERSONALIZED_MODEL and not args.no_personalized
 
 def on_adapter_reload(new_model):
-    """어댑터 리로드 시 콜백"""
-    global personalized_model, PERSONALIZED_ENABLED
+    """어댑터 리로드 시 콜백 (개인화 모드 상태는 유지)"""
+    global personalized_model
     personalized_model = new_model
-    PERSONALIZED_ENABLED = new_model is not None and new_model.adapter_loaded
+    # PERSONALIZED_ENABLED는 변경하지 않음 - 'p' 키로만 토글
     print(f"[이벤트 리로드] 어댑터 리로드 완료 - adapter_loaded={new_model.adapter_loaded}")
 
 if USE_PERSONALIZED and PERSONALIZED_MODEL_AVAILABLE:
@@ -599,7 +599,8 @@ elif args.no_personalized:
     print(f"[개인화 모델] 비활성화됨 (--no_personalized)")
 
 # 개인화 모델 사용 여부 플래그 (런타임에 토글 가능)
-PERSONALIZED_ENABLED = personalized_model is not None
+# 기본: OFF (일반 모델), 'p' 키로 ON/OFF 토글
+PERSONALIZED_ENABLED = False
 
 # MediaPipe 초기화
 mp_pose = mp.solutions.pose
@@ -652,7 +653,8 @@ if ENABLE_REALTIME_STREAMING and REALTIME_PUBLISHER_AVAILABLE:
 
 print(f"\n타겟: {TARGET_MUSCLE_NAME}, sports_id: {SPORTS_ID}")
 print(f"활성화 모드: {'각도 기반 (좌우 독립)' if USE_ANGLE_BASED_ACTIVATION else '모델 기반'}")
-print(f"개인화 모델: {'ON (어댑터 적용)' if personalized_model and personalized_model.adapter_loaded else 'OFF'}")
+adapter_ready = personalized_model is not None and personalized_model.adapter_loaded
+print(f"개인화 모델: OFF (기본 모드) | 어댑터 준비: {'완료' if adapter_ready else '없음'}")
 print(f"좌우 스왑: {'ON (L↔R 스왑)' if SWAP_LEFT_RIGHT else 'OFF (원본 매핑)'}")
 print(f"보정 계수: L={LEFT_SCALE:.3f}, R={RIGHT_SCALE:.3f}")
 print(f"노이즈 게이트: {NOISE_THRESHOLD}% 이하 = 0")
@@ -663,7 +665,8 @@ else:
     print(f"출력 스케일: {OUTPUT_SCALE}x")
 print("실행 중...")
 print("  'q':종료, 's':저장, 'r':리셋, 'd':디버그")
-print("  'm':모드전환, 'p':개인화토글, 'l':좌우스왑, 't':스트리밍")
+print("  'm':모드전환, 'p':개인화 ON/OFF, 'l':좌우스왑, 't':스트리밍")
+print(f"\n[모드] 기본=일반모델, 'p'키로 개인화 모델 전환")
 print("\n[!] 좌우 독립 - 한쪽이 다른쪽에 영향 없음")
 
 while True:
@@ -676,8 +679,51 @@ while True:
     results = pose.process(rgb_frame)
 
     # pose_world_landmarks 사용 (3D 월드 좌표)
-    if results.pose_world_landmarks:
+    if results.pose_world_landmarks and results.pose_landmarks:
         wlm = results.pose_world_landmarks.landmark
+        plm = results.pose_landmarks.landmark # 2D Landmarks (0-1 Normalized)
+
+        # 2D 기반 Deadzone Check (화면상 손목이 팔꿈치보다 아래에 있으면 0)
+        # Y좌표는 아래로 갈수록 커짐. Wrist.y > Elbow.y means Arm Down
+        # Margin을 둬서 확실히 내려갔을 때만 0처리
+        
+        # 2D 기반 Deadzone Check (화면상 손목이 팔꿈치보다 아래에 있으면 0)
+        # Y좌표는 아래로 갈수록 커짐. Wrist.y > Elbow.y means Arm Down
+        # Margin을 둬서 확실히 내려갔을 때만 0처리
+        
+        # SWAP_LEFT_RIGHT 체크하여 2D 인덱스도 매핑
+        if SWAP_LEFT_RIGHT:
+            l_sh_2d, r_sh_2d = MP_R_SHOULDER, MP_L_SHOULDER
+            l_el_2d, r_el_2d = MP_R_ELBOW, MP_L_ELBOW
+            l_wr_2d, r_wr_2d = MP_R_WRIST, MP_L_WRIST
+        else:
+            l_sh_2d, r_sh_2d = MP_L_SHOULDER, MP_R_SHOULDER
+            l_el_2d, r_el_2d = MP_L_ELBOW, MP_R_ELBOW
+            l_wr_2d, r_wr_2d = MP_L_WRIST, MP_R_WRIST
+
+        # 2D 좌표 가져오기
+        l_s_p = np.array([plm[l_sh_2d].x, plm[l_sh_2d].y])
+        l_e_p = np.array([plm[l_el_2d].x, plm[l_el_2d].y])
+        l_w_p = np.array([plm[l_wr_2d].x, plm[l_wr_2d].y])
+        
+        r_s_p = np.array([plm[r_sh_2d].x, plm[r_sh_2d].y])
+        r_e_p = np.array([plm[r_el_2d].x, plm[r_el_2d].y])
+        r_w_p = np.array([plm[r_wr_2d].x, plm[r_wr_2d].y])
+
+        # 2D 각도 계산 함수
+        def get_2d_angle(a, b, c):
+            ba = a - b
+            bc = c - b
+            cosine_angle = np.dot(ba, bc) / (np.linalg.norm(ba) * np.linalg.norm(bc) + 1e-8)
+            return np.degrees(np.arccos(np.clip(cosine_angle, -1.0, 1.0)))
+
+        l_angle_2d = get_2d_angle(l_s_p, l_e_p, l_w_p)
+        r_angle_2d = get_2d_angle(r_s_p, r_e_p, r_w_p)
+
+        # 2D Deadzone Flag (손목 높이 OR 2D 각도 펴짐)
+        # 각도가 140도 이상이면 펴진 것으로 간주
+        is_left_down_2d = (plm[l_wr_2d].y > plm[l_el_2d].y + 0.02) or (l_angle_2d > 140)
+        is_right_down_2d = (plm[r_wr_2d].y > plm[r_el_2d].y + 0.02) or (r_angle_2d > 140)
 
         # 3D 월드 좌표 추출 (미터 단위)
         # SWAP_LEFT_RIGHT에 따라 L/R 매핑 결정
@@ -810,6 +856,10 @@ while True:
                         left_emg = apply_noise_gate(left_emg)
                         right_emg = apply_noise_gate(right_emg)
 
+                        # 2D Hard Deadzone 적용 (Visual Lock)
+                        if is_left_down_2d: left_emg = 0
+                        if is_right_down_2d: right_emg = 0
+
             # ========== 실시간 스트리밍 (0.5초 간격) ==========
             current_time = time.time()
             if publisher and (current_time - last_stream_time) >= STREAMING_INTERVAL:
@@ -940,21 +990,23 @@ while True:
         else:
             print("[스트리밍 불가] realtime_publisher 모듈 없음")
     elif key == ord('p'):
-        # 개인화 모델 토글
-        if personalized_model is not None:
+        # 개인화 모델 ON/OFF 토글
+        if personalized_model is not None and personalized_model.adapter_loaded:
             PERSONALIZED_ENABLED = not PERSONALIZED_ENABLED
-            status = "ON (어댑터 적용)" if PERSONALIZED_ENABLED else "OFF (기본 모델)"
-            print(f"[개인화 모델] {status}")
+            if PERSONALIZED_ENABLED:
+                print(f"[개인화 모델] ON - 사용자 {CURRENT_USER_ID} 어댑터 적용 중")
+            else:
+                print(f"[개인화 모델] OFF - 일반 모델 사용 중")
         else:
-            print(f"[개인화 모델] 사용 불가 - 어댑터가 로드되지 않았습니다")
+            print(f"[개인화 모델] 사용 불가 - 사용자 {CURRENT_USER_ID}의 어댑터가 없습니다")
             print(f"  → calibration_session.py로 데이터 수집 후 train_adapter.py로 학습하세요")
-    elif key == ord('r'):
-        # 어댑터 강제 리로드
+    elif key == ord('R'):
+        # 어댑터 강제 리로드 (Shift+R)
         if event_reloader:
             print("[강제 리로드] 이벤트 리로더로 어댑터 리로드 중...")
             if event_reloader.force_reload():
                 personalized_model = event_reloader.get_model()
-                PERSONALIZED_ENABLED = personalized_model is not None and personalized_model.adapter_loaded
+                # PERSONALIZED_ENABLED는 유지 - 'p'로만 토글
                 print(f"[강제 리로드] 완료 - adapter_loaded={personalized_model.adapter_loaded if personalized_model else False}")
             else:
                 print(f"[강제 리로드] 실패")
@@ -962,7 +1014,7 @@ while True:
             print("[강제 리로드] Polling 리로더로 어댑터 리로드 중...")
             if hot_reload_manager.force_reload():
                 personalized_model = hot_reload_manager.get_model()
-                PERSONALIZED_ENABLED = personalized_model is not None and personalized_model.adapter_loaded
+                # PERSONALIZED_ENABLED는 유지 - 'p'로만 토글
                 print(f"[강제 리로드] 완료 - adapter_loaded={personalized_model.adapter_loaded if personalized_model else False}")
             else:
                 print(f"[강제 리로드] 실패")
