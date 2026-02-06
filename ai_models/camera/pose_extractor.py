@@ -66,8 +66,10 @@ class PoseExtractor:
         Returns:
             dict 또는 None (카메라 읽기 실패 시):
                 - 'frame': BGR 이미지 (numpy array)
-                - 'landmarks': 33개 관절 [x, y, z] 리스트 (포즈 미감지 시 None)
+                - 'landmarks': 33개 관절 [x, y, z] 정규화 좌표 (pose_landmarks, 0~1)
+                - 'world_landmarks': 33개 관절 [x, y, z] 월드 좌표 (pose_world_landmarks, 미터)
                 - 'pose_landmarks': MediaPipe 원본 pose_landmarks 객체 (None 가능)
+                - 'pose_world_landmarks': MediaPipe 원본 pose_world_landmarks 객체 (None 가능)
         """
         if not self.is_opened():
             return None
@@ -80,15 +82,24 @@ class PoseExtractor:
         results = self.pose.process(img_rgb)
 
         landmarks = None
+        world_landmarks = None
+
         if results.pose_landmarks:
             landmarks = []
             for lmk in results.pose_landmarks.landmark:
                 landmarks.append([lmk.x, lmk.y, lmk.z])
 
+        if results.pose_world_landmarks:
+            world_landmarks = []
+            for lmk in results.pose_world_landmarks.landmark:
+                world_landmarks.append([lmk.x, lmk.y, lmk.z])
+
         return {
             'frame': frame,
             'landmarks': landmarks,
+            'world_landmarks': world_landmarks,
             'pose_landmarks': results.pose_landmarks,
+            'pose_world_landmarks': results.pose_world_landmarks,
         }
 
     def release(self):
