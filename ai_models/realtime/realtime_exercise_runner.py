@@ -720,7 +720,7 @@ class RealtimeExerciseRunner:
     }
     # 운동별 임계값: (HIGH, LOW) - 표시 EMG 기준
     EMG_THRESHOLD_MAP = {
-        "dumbbell_curl": (50, 30),  # 50% 이상 → 활성, 30% 이하 → 1회 완료
+        "dumbbell_curl": (40, 30),  # 40% 이상 → 활성, 30% 이하 → 1회 완료
         "squat": (50, 30),          # 50% 이상 → 활성, 30% 이하 → 1회 완료
         "side_lunge": (50, 30),     # 50% 이상 → 활성, 30% 이하 → 1회 완료
     }
@@ -729,7 +729,7 @@ class RealtimeExerciseRunner:
     _rep_debug_count = 0
 
     # 횟수 인식 쿨다운 (초)
-    REP_COOLDOWN_SEC = 0.5
+    REP_COOLDOWN_SEC = 1.5
 
     def _update_rep_state(self, phase: str, avg_emg: float = 0):
         """Rep 상태 업데이트 (EMG 기반)
@@ -930,10 +930,10 @@ class RealtimeExerciseRunner:
 
                 consecutive_read_failures = 0  # 성공 시 카운터 리셋
 
-                frame = cv2.flip(frame, 1)  # 좌우 반전
                 h, w = frame.shape[:2]
 
-                # MediaPipe 처리
+                # MediaPipe 처리 (원본 프레임 사용 - 좌우 정확도 보장)
+                # 주의: cv2.flip을 MediaPipe 전에 적용하면 좌우 랜드마크가 뒤바뀜
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 results = pose.process(rgb)
 
@@ -941,7 +941,7 @@ class RealtimeExerciseRunner:
                 phase = "UNKNOWN"
 
                 if results.pose_landmarks:
-                    # 픽셀 좌표 (오류 검출, Phase 추론, 오버레이용)
+                    # 픽셀 좌표 (오류 검출, Phase 추론용)
                     landmarks = [
                         [lm.x * w, lm.y * h, lm.z * w]
                         for lm in results.pose_landmarks.landmark
@@ -964,9 +964,12 @@ class RealtimeExerciseRunner:
                     # 세션 데이터 누적
                     self.session_data.add_frame_data(avg_emg, accuracy)
 
-                    # 스켈레톤 그리기 (얼굴 제외, 몸체만)
-                    # MediaPipe 얼굴 랜드마크: 0-10, 몸체: 11 이상
-                    self._draw_body_skeleton(frame, results.pose_landmarks, w, h)
+                # 디스플레이용 좌우 반전 (거울 모드 - MediaPipe 처리 후 적용)
+                frame = cv2.flip(frame, 1)
+
+                if results.pose_landmarks:
+                    # 스켈레톤 그리기 (반전된 프레임 위에 좌표도 반전하여 표시)
+                    self._draw_body_skeleton(frame, results.pose_landmarks, w, h, mirrored=True)
 
                 # 오버레이 그리기 (프레임에 정보 표시)
                 self._draw_overlay(frame, left_emg, right_emg, accuracy, phase)
@@ -978,9 +981,11 @@ class RealtimeExerciseRunner:
                     per_set_reps = len(self.set_data.reps)
                     current_set = self.session_data.total_sets + 1
 
+                    # 거울 모드 보정: 화면이 좌우 반전되므로 사용자 시점에서
+                    # 화면 왼쪽=실제 오른쪽, 화면 오른쪽=실제 왼쪽 → L/R EMG 교환
                     threading.Thread(
                         target=self.send_to_frontend,
-                        args=(left_emg, right_emg, accuracy, per_set_reps,
+                        args=(right_emg, left_emg, accuracy, per_set_reps,
                               current_set, frame, phase),
                         daemon=True
                     ).start()
@@ -1030,11 +1035,14 @@ class RealtimeExerciseRunner:
         """화면 오버레이 (시연용: 클린 영상 - 텍스트/바 제거)"""
         pass
 
-    def _draw_body_skeleton(self, frame, pose_landmarks, img_w: int, img_h: int):
+    def _draw_body_skeleton(self, frame, pose_landmarks, img_w: int, img_h: int, mirrored: bool = False):
         """
         운동 유형에 따라 다른 스켈레톤 표시:
         - squat, side_lunge: 하체 중심 (엉덩이, 무릎, 발목, 발)
         - dumbbell_curl: 상체 중심 (어깨, 팔꿈치, 손목, 엉덩이 연결)
+
+        Args:
+            mirrored: True면 프레임이 좌우 반전된 상태이므로 x좌표를 반전하여 표시
         """
         if pose_landmarks is None:
             return
@@ -1074,12 +1082,13 @@ class RealtimeExerciseRunner:
             ]
             EXCLUDED_JOINTS = ['L_Shoulder', 'R_Shoulder']  # 어깨 점 제외
 
-        # 관절 좌표 추출
+        # 관절 좌표 추출 (mirrored면 x좌표 반전)
         joints = {}
         for name, idx in MP_JOINTS.items():
             if idx < len(landmarks):
                 lm = landmarks[idx]
-                joints[name] = (lm.x, lm.y)
+                x = 1.0 - lm.x if mirrored else lm.x
+                joints[name] = (x, lm.y)
 
         # 연결선 그리기 (cyan/yellow 색상)
         for j1, j2 in SKELETON_CONNECTIONS:
