@@ -38,10 +38,15 @@ from typing import Optional, Dict, List, Tuple, Any
 from dataclasses import dataclass, field
 from datetime import datetime
 from collections import deque
-import mediapipe as mp
 import requests
 import redis
-from mediapipe import solutions
+import mediapipe as mp
+try:
+    # 1순위 시도: 일반적인 방식
+    from mediapipe import solutions
+except ImportError:
+    # 2순위 시도: 경로 에러 시 강제 경로 지정 (지금 상황 해결책)
+    import mediapipe.python.solutions as solutions
 print(f"[DEBUG] Protobuf Implementation: {os.environ.get('PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION')}")
 print(f"[DEBUG] Mediapipe solutions: {hasattr(mp, 'solutions')}")
 # ============================================================
