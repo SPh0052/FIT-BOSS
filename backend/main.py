@@ -149,13 +149,13 @@ origins = [
     # origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?"
     # origin_regex = r"https?://.*"
     
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],  # [Fix] 모든 오리진 허용 (WebSocket 403 해결)
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # [Fix] 모든 오리진 허용 (WebSocket 403 해결)
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # ==========================================
