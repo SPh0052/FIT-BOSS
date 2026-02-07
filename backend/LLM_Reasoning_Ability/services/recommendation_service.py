@@ -64,9 +64,9 @@ class RecommendationService:
             "height": user.height,
             "weight": user.weight,
             "gender": user.gender,
-            "skeletal_muscle": latest_health_log.skeletal_muscle if latest_health_log else None,
-            "body_fat": latest_health_log.body_fat if latest_health_log else None,
-            "has_disease": latest_health_log.has_disease if latest_health_log else False,
+            "skeletal_muscle": None,
+            "body_fat": None,
+            "has_disease": False,
             "goal": req.goal,
             "workout_history": workout_history,
             "muscle_activities": muscle_activities,
@@ -112,7 +112,7 @@ class RecommendationService:
                 "sports_part_name": sport.sports_part_name if sport else None,
                 "sets": health_log.set_count,
                 "reps": health_log.count,
-                "accuracy": game_log.avg_accuracy if game_log else 0,
+                "accuracy": 0,
                 "calories": game_log.burned_calories if game_log else 0
             }
             history.append(record)

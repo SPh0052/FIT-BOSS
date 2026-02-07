@@ -61,8 +61,8 @@ class AnalysisService:
             "height": user.height,
             "weight": user.weight,
             "gender": user.gender,
-            "skeletal_muscle": latest_health_log.skeletal_muscle if latest_health_log else None,
-            "body_fat": latest_health_log.body_fat if latest_health_log else None,
+            "skeletal_muscle": None,
+            "body_fat": None,
             "analysis_days": req.days,
             "workout_history": workout_history,
             "muscle_activities": muscle_activities
@@ -111,7 +111,7 @@ class AnalysisService:
                 "sports_part_name": sport.sports_part_name if sport else None,
                 "sets": health_log.set_count,
                 "reps": health_log.count,
-                "accuracy": game_log.avg_accuracy if game_log else 0,
+                "accuracy": 0,
                 "calories": game_log.burned_calories if game_log else 0,
                 "play_time": game_log.play_time if game_log else 0
             }

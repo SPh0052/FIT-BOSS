@@ -133,7 +133,7 @@ class RecommendationService:
                 "sets": health_log.set_count,
                 "reps": health_log.count,
                 "muscle_activity": muscle_value,  # 근활성도 추가
-                "accuracy": game_log.avg_accuracy if game_log else 0,
+                "accuracy": 0,  # avg_accuracy 컬럼 제거됨
                 "calories": game_log.burned_calories if game_log else 0
             }
             history.append(record)

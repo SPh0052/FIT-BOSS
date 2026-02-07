@@ -81,7 +81,6 @@ class Sport(Base):
 
     # 운동 명칭: 예) "Squat", "PushUp", "Plank" 등
     name = Column(String(20), nullable=False)
-    sports_part_name = Column(String(50), nullable=False)
 
     # 운동 부위: 운동 종목별 타겟 근육 부위
     # 예) "하체", "상체", "전신", "코어" 등

@@ -369,26 +369,6 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                 print(f"[WebSocket] Pub/Sub listener error: {e}")
 
         # ============================================================
-        # Task 4: WebSocket Keep-alive
-        # ============================================================
-        async def keepalive():
-            try:
-                while True:
-                    try:
-                        data = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
-                        print(f"[WebSocket] Received from client: {data}")
-                    except asyncio.TimeoutError:
-                        try:
-                            await websocket.send_json({"type": "ping"})
-                        except Exception:
-                            break
-            except asyncio.CancelledError:
-                pass
-            except WebSocketDisconnect:
-                pass
-            except Exception as e:
-                print(f"[WebSocket] Keepalive error: {e}")
-        # ============================================================
         # [수정] Task 5: 프론트엔드로부터 영상 프레임 수신 및 Redis 저장
         # ============================================================
         async def receiver():

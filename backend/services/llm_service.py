@@ -30,9 +30,9 @@ class GeminiConfig:
 
 # 운동 종목별 타겟 근육 매핑 (DB sports 테이블 기준)
 SPORT_ID_MUSCLE_MAPPING = {
-    1: ["r_quad", "l_quad"],     # SideLunge - 대퇴사두근
-    2: ["r_bicep", "l_bicep"],   # DumbbellCurl - 이두박근
-    3: ["r_ham", "l_ham"],       # Squat - 햄스트링
+    1: ["r_ham", "l_ham"],       # Squat (스쿼트) - 햄스트링
+    2: ["r_bicep", "l_bicep"],   # DumbbellCurl (덤벨컬) - 이두박근
+    3: ["r_quad", "l_quad"],     # SideLunge (사이드런지) - 대퇴사두근
 }
 
 MUSCLE_NAME_KR = {

@@ -48,11 +48,11 @@ SPORT_MUSCLE_MAPPING = {
     "덤벨컬": ["r_bicep", "l_bicep"],
 }
 
-# sports_id별 타겟 근육 매핑
+# sports_id별 타겟 근육 매핑 (프론트엔드 exerciseConfigs 기준)
 SPORT_ID_MUSCLE_MAPPING = {
-    1: ["r_ham", "l_ham"],       # 스쿼트 → 좌/우 햄스트링
-    2: ["r_quad", "l_quad"],     # 사이드런지 → 좌/우 대퇴사두근
-    3: ["r_bicep", "l_bicep"],   # 덤벨컬 → 좌/우 이두박근
+    1: ["r_ham", "l_ham"],       # Squat (스쿼트) → 좌/우 햄스트링
+    2: ["r_bicep", "l_bicep"],   # DumbbellCurl (덤벨컬) → 좌/우 이두박근
+    3: ["r_quad", "l_quad"],     # SideLunge (사이드런지) → 좌/우 대퇴사두근
 }
 
 # 근육 한글명 매핑
