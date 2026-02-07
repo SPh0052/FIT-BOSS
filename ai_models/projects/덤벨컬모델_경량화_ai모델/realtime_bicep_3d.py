@@ -99,8 +99,25 @@ SWAP_LEFT_RIGHT = True  # 문제 시 False로 변경해보세요
 
 # 좌우 보정 계수 (비대칭 보정)
 # 오른쪽이 80, 왼쪽이 50으로 나올 때 → 오른쪽에 5/8 곱해서 맞춤
-LEFT_SCALE = 1.0
-RIGHT_SCALE = 5 / 8  # 0.625
+# 요청: 최대 구간 60~80 범위로 설정 (0.8 = 80%)
+# 좌우 보정 계수 (비대칭 보정) - 하드캡 제거
+LEFT_SCALE = 0.44
+RIGHT_SCALE = 1.0
+OUTPUT_SCALE_PERSONAL = 2.8  # 개인화 모델 전용 스케일 (0.7 * 4배 증폭)
+PERSONAL_LEFT_GAIN = 6.0      # 개인화 모델 Left 대칭 추론 게인 (민감도/반응속도)
+PERSONAL_RIGHT_GAIN = 6.0     # 개인화 모델 Right 대칭 추론 게인 (민감도/반응속도)
+PERSONAL_LEFT_SCALE = 0.44     # 개인화 모델 Left 보정 계수 (최종 밸런스)
+PERSONAL_RIGHT_SCALE = 1.0     # 개인화 모델 Right 보정 계수
+PERSONAL_EMA_ALPHA_L = 0.4     # 개인화 모델 Left EMA (0.2=느림, 0.55=빠름, 0.4=중간)
+
+# ========== 반복 횟수 카운팅 설정 ==========
+REP_THRESHOLD = 50          # 이 값 이상이면 카운트 (0-100 기준)
+REP_HYSTERESIS = 40         # 이 값 이하로 떨어져야 리셋 (중복 카운트 방지)
+REP_COOLDOWN = 1.0          # 반복 간 최소 간격 (초)
+
+# ========== 스무딩 설정 (EMA) ==========
+# 값이 너무 튀는 것(10 vs 80) 방지
+EMA_ALPHA = 0.2  # 0.0 ~ 1.0 (작을수록 부드럽지만 느림)
 
 # ========== 실시간 스트리밍 설정 ==========
 ENABLE_REALTIME_STREAMING = True  # 실시간 데이터 전송 활성화
@@ -282,6 +299,10 @@ def extract_features(joints, angles_history):
         acc = vel - prev_vel
     else:
         acc = np.zeros(4)
+
+    # ========== [안정화] 피처 클리핑 (스파이크 제거) ==========
+    vel = np.clip(vel, -FEATURE_VEL_CLIP, FEATURE_VEL_CLIP)
+    acc = np.clip(acc, -FEATURE_ACC_CLIP, FEATURE_ACC_CLIP)
 
     magnitude = np.abs(vel).sum()
     elbow_vel = vel[:2]
@@ -613,6 +634,7 @@ pose = mp_pose.Pose(
 )
 
 feature_buffer = deque(maxlen=SEQ_LEN)
+feature_buffer_swap = deque(maxlen=SEQ_LEN) # 대칭 추론용 버퍼 (Right -> Left Mirror)
 angles_history = deque(maxlen=3)
 
 cap = cv2.VideoCapture(0)
@@ -635,6 +657,33 @@ last_stream_time = time.time()
 accuracy = 100  # 자세 정확도 (5가지 오류 기반 실시간 계산)
 ref_joints = None  # 기준 자세 (팔 편 상태에서 자동 캡처)
 accuracy_errors = []  # 현재 감지된 오류들
+
+# ========== 안정화/필터링 설정 (User Feedback) ==========
+LANDMARK_EMA_ALPHA = 0.4  # 3D 랜드마크 스무딩 (0.0~1.0, 작을수록 부드러움)
+VISIBILITY_THRESHOLD = 0.6 # 가시성 임계값 (이보다 낮으면 값 유지)
+FEATURE_VEL_CLIP = 0.15   # 속도 피처 클리핑 (Cosine diff, 일반적으로 0.1 넘기 힘듦)
+FEATURE_ACC_CLIP = 0.08   # 가속도 피처 클리핑
+
+# ... (중략) ...
+
+# 반복 횟수 로직 변수
+is_rep_active = False
+last_rep_time = 0
+
+# 스무딩 변수 (EMA) - 결과값용
+ema_left_emg = 0.0
+ema_right_emg = 0.0
+
+# 랜드마크 스무딩 변수 (입력값용)
+smoothed_joints = {} # {name: np.array([x,y,z])}
+# 지연 버퍼 (일반 모델 R값 0.8초 지연 = 24프레임 @30fps)
+RIGHT_DELAY_FRAMES = 24
+right_delay_buffer = deque([0]*RIGHT_DELAY_FRAMES, maxlen=RIGHT_DELAY_FRAMES)
+
+# 스무딩 변수 (EMA)
+ema_left_emg = 0.0
+ema_right_emg = 0.0
+
 
 # ========== 실시간 스트리밍 초기화 ==========
 publisher = None
@@ -664,8 +713,8 @@ if USE_ANGLE_BASED_ACTIVATION:
 else:
     print(f"출력 스케일: {OUTPUT_SCALE}x")
 print("실행 중...")
-print("  'q':종료, 's':저장, 'r':리셋, 'd':디버그")
-print("  'm':모드전환, 'p':개인화 ON/OFF, 'l':좌우스왑, 't':스트리밍")
+print("  'q':종료, 's':저장")
+print("  'p':개인화 ON/OFF, 'd':디버그")
 print(f"\n[모드] 기본=일반모델, 'p'키로 개인화 모델 전환")
 print("\n[!] 좌우 독립 - 한쪽이 다른쪽에 영향 없음")
 
@@ -680,6 +729,7 @@ while True:
 
     # pose_world_landmarks 사용 (3D 월드 좌표)
     if results.pose_world_landmarks and results.pose_landmarks:
+        model_type = None  # 초기화
         wlm = results.pose_world_landmarks.landmark
         plm = results.pose_landmarks.landmark # 2D Landmarks (0-1 Normalized)
 
@@ -725,6 +775,10 @@ while True:
         is_left_down_2d = (plm[l_wr_2d].y > plm[l_el_2d].y + 0.02) or (l_angle_2d > 140)
         is_right_down_2d = (plm[r_wr_2d].y > plm[r_el_2d].y + 0.02) or (r_angle_2d > 140)
 
+        # 2D Visibility Check
+        l_vis = min(plm[l_el_2d].visibility, plm[l_wr_2d].visibility)
+        r_vis = min(plm[r_el_2d].visibility, plm[r_wr_2d].visibility)
+
         # 3D 월드 좌표 추출 (미터 단위)
         # SWAP_LEFT_RIGHT에 따라 L/R 매핑 결정
         if SWAP_LEFT_RIGHT:
@@ -757,6 +811,16 @@ while True:
         elbow_l_deg = np.degrees(np.arccos(np.clip(l_elbow_cos, -1, 1)))
         elbow_r_deg = np.degrees(np.arccos(np.clip(r_elbow_cos, -1, 1)))
 
+        # ========== [안정화] 랜드마크 스무딩 (EMA) ==========
+        for name, pos in joints.items():
+            if name not in smoothed_joints:
+                smoothed_joints[name] = pos
+            else:
+                smoothed_joints[name] = LANDMARK_EMA_ALPHA * pos + (1 - LANDMARK_EMA_ALPHA) * smoothed_joints[name]
+        
+        # 스무딩된 좌표로 덮어쓰기 (이후 로직은 스무딩된 값 사용)
+        joints = {k: v.copy() for k, v in smoothed_joints.items()}
+
         # ========== 자세 정확도 계산 ==========
         # 운동 단계 결정 (팔 각도 기준)
         avg_elbow = (elbow_l_deg + elbow_r_deg) / 2
@@ -780,13 +844,38 @@ while True:
         if DEBUG_MODE and frame_count % 30 == 0 and accuracy_errors:
             print(f"[정확도] {accuracy}점 | 오류: {accuracy_errors}")
 
-        # 피처 추출
+        # 피처 추출 (Original)
         features, angles = extract_features(joints, list(angles_history))
+        
+        # 피처 추출 (Mirrored for Symmetric Inference)
+        # 1. Joints Swap & Mirror X-axis (Reflection)
+        # Swap L<->R AND negate X to create a valid "Left Arm" from Right Arm
+        joints_swap = {
+            'L_Shoulder': joints['R_Shoulder'] * np.array([-1, 1, 1]),
+            'R_Shoulder': joints['L_Shoulder'] * np.array([-1, 1, 1]),
+            'L_Elbow': joints['R_Elbow'] * np.array([-1, 1, 1]),
+            'R_Elbow': joints['L_Elbow'] * np.array([-1, 1, 1]),
+            'L_Wrist': joints['R_Wrist'] * np.array([-1, 1, 1]),
+            'R_Wrist': joints['L_Wrist'] * np.array([-1, 1, 1]),
+            'L_Hip': joints['R_Hip'] * np.array([-1, 1, 1]),
+            'R_Hip': joints['L_Hip'] * np.array([-1, 1, 1])
+        }
+        # 2. History Swap [le, re, ls, rs] -> [re, le, rs, ls]
+        # Angles are scalars/cosines, so they are invariant to reflection
+        hist_swap_list = []
+        for a in list(angles_history):
+            hist_swap_list.append(np.array([a[1], a[0], a[3], a[2]]))
+            
+        features_swap, _ = extract_features(joints_swap, hist_swap_list)
+
+        # Update Buffers
         angles_history.append(angles)
         feature_buffer.append(features)
+        feature_buffer_swap.append(features_swap)
 
         if len(feature_buffer) >= SEQ_LEN:
             seq = np.array(list(feature_buffer))[-SEQ_LEN:]
+            seq_swap = np.array(list(feature_buffer_swap))[-SEQ_LEN:]
 
             if USE_ANGLE_BASED_ACTIVATION:
                 # ========== 각도 기반 활성화 (좌우 완전 독립) ==========
@@ -795,6 +884,7 @@ while True:
                 right_emg = calculate_angle_based_emg(elbow_r_deg)
 
                 # 좌우 보정 계수 적용
+                # 요청: L, R 모두 0.8로 설정 (80%)
                 left_emg = int(left_emg * LEFT_SCALE)
                 right_emg = int(right_emg * RIGHT_SCALE)
 
@@ -811,54 +901,135 @@ while True:
                 # ========== 모델 기반 활성화 (기존 방식 또는 개인화 모델) ==========
                 with torch.no_grad():
                     input_tensor = torch.tensor(seq, dtype=torch.float32).unsqueeze(0).to(DEVICE)
-
+                    
                     # 개인화 모델 사용 여부에 따라 추론
                     if PERSONALIZED_ENABLED and personalized_model is not None:
-                        # 개인화 모델 사용 (어댑터 적용)
-                        pred = personalized_model(input_tensor)
+                        # [개인화 모델] - 곱셈 방식 adapter 적용 + Symmetric Inference
                         model_type = "Personal"
+
+                        # 1. Left Prediction (Symmetric: Left Head on Original Input)
+                        base_out_l = personalized_model.base_model(input_tensor)
+                        adapter_delta_l = personalized_model.adapter.adapter(base_out_l)
+                        # 곱셈 스케일: tanh → (0.5 ~ 1.5) 범위, 0으로 만들 수 없음
+                        scale_l = 1.0 + 0.5 * torch.tanh(adapter_delta_l)
+                        pred_l = torch.clamp(base_out_l * scale_l, 0, 1)
+
+                        if output_dim == 2:
+                             left_raw = float(pred_l[0, -1, 0].cpu()) * 100 * OUTPUT_SCALE * OUTPUT_SCALE_PERSONAL * PERSONAL_LEFT_GAIN
+                        else:
+                             total_emg = float(pred_l[0, -1, 0].cpu()) * 100 * OUTPUT_SCALE * OUTPUT_SCALE_PERSONAL * PERSONAL_LEFT_GAIN
+                             l_curl = max(0, (180 - elbow_l_deg) / 180)
+                             left_raw = total_emg * (l_curl / (l_curl + 0.1))
+
+                        # 2. Right Prediction (Symmetric: Left Head on Mirrored Input)
+                        input_tensor_swap = torch.tensor(seq_swap, dtype=torch.float32).unsqueeze(0).to(DEVICE)
+                        base_out_r = personalized_model.base_model(input_tensor_swap)
+                        adapter_delta_r = personalized_model.adapter.adapter(base_out_r)
+                        scale_r = 1.0 + 0.5 * torch.tanh(adapter_delta_r)
+                        pred_r = torch.clamp(base_out_r * scale_r, 0, 1)
+
+                        if output_dim == 2:
+                             right_raw = float(pred_r[0, -1, 0].cpu()) * 100 * OUTPUT_SCALE * OUTPUT_SCALE_PERSONAL * PERSONAL_RIGHT_GAIN
+                        else:
+                             total_emg = float(pred_r[0, -1, 0].cpu()) * 100 * OUTPUT_SCALE * OUTPUT_SCALE_PERSONAL * PERSONAL_RIGHT_GAIN
+                             r_curl = max(0, (180 - elbow_r_deg) / 180)
+                             right_raw = total_emg * (r_curl / (r_curl + 0.1))
+
+                        # [개인 모델 디버그] 매 30프레임마다 출력
+                        if frame_count % 30 == 0:
+                            pred_l_val = float(pred_l[0, -1, 0].cpu())
+                            pred_r_val = float(pred_r[0, -1, 0].cpu())
+                            s_l = float(scale_l[0, -1, 0].cpu())
+                            s_r = float(scale_r[0, -1, 0].cpu())
+                            print(f"[Personal DBG] pred L={pred_l_val:.4f} R={pred_r_val:.4f} | scale L={s_l:.2f} R={s_r:.2f} | scaled L={left_raw:.1f} R={right_raw:.1f} | angle L={elbow_l_deg:.0f} R={elbow_r_deg:.0f}")
+
                     else:
-                        # 기본 모델 사용
-                        pred = model(input_tensor)
-                        pred = torch.clamp(pred, 0, 1)
-                        model_type = "Base"
+                        # [일반 모델 - Symmetric Inference]
+                        # R값도 L의 로직(Left Head)을 따르도록 대칭 추론 적용
+                        model_type = "Base(Sym)"
+                        
+                        # Left Prediction
+                        pred_l = model(input_tensor)
+                        pred_l = torch.clamp(pred_l, 0, 1)
+                        left_raw = float(pred_l[0, -1, 0].cpu()) * 100 * OUTPUT_SCALE
+                        
+                        # Right Prediction (Using Left Head on Mirrored Input)
+                        input_tensor_swap = torch.tensor(seq_swap, dtype=torch.float32).unsqueeze(0).to(DEVICE)
+                        pred_r_sym = model(input_tensor_swap)
+                        pred_r_sym = torch.clamp(pred_r_sym, 0, 1)
+                        # mirrored input에 대한 Left Head 출력 = 원래 Right arm에 대한 Left Logic 적용 값
+                        # 요청: R값이 불안정하고 낮음 -> Gain 조정 및 스무딩 적용
+                        SYMMETRIC_BALANCE_GAIN = 6.0
+                        right_raw = float(pred_r_sym[0, -1, 0].cpu()) * 100 * OUTPUT_SCALE * SYMMETRIC_BALANCE_GAIN
 
-                    if output_dim == 2:
-                        left_raw = float(pred[0, -1, 0].cpu()) * 100 * OUTPUT_SCALE
-                        right_raw = float(pred[0, -1, 1].cpu()) * 100 * OUTPUT_SCALE
+                    # 후처리 (Deadzone, Scale, NoiseGate)
+                    left_emg = min(100, apply_deadzone(left_raw, l_elbow_cos))
+                    right_emg = min(100, apply_deadzone(right_raw, r_elbow_cos))
 
-                        left_emg = min(100, apply_deadzone(left_raw, l_elbow_cos))
-                        right_emg = min(100, apply_deadzone(right_raw, r_elbow_cos))
+                    # 좌우 보정 계수 적용
+                    if model_type == "Base(Sym)":
+                        left_emg = left_emg * LEFT_SCALE
+                        right_emg = right_emg * RIGHT_SCALE
+                    elif model_type == "Personal":
+                        left_emg = left_emg * PERSONAL_LEFT_SCALE
+                        right_emg = right_emg * PERSONAL_RIGHT_SCALE
 
-                        # 좌우 보정 계수 적용
-                        left_emg = int(left_emg * LEFT_SCALE)
-                        right_emg = int(right_emg * RIGHT_SCALE)
+                    # 노이즈 게이트 적용
+                    left_emg = apply_noise_gate(left_emg)
+                    right_emg = apply_noise_gate(right_emg)
 
-                        # 노이즈 게이트 적용
-                        left_emg = apply_noise_gate(left_emg)
-                        right_emg = apply_noise_gate(right_emg)
+                    # 2D Hard Deadzone 적용 (Visual Lock)
+                    if is_right_down_2d: right_emg = 0
 
-                        if DEBUG_MODE and frame_count % 15 == 0:
-                            raw_l = float(pred[0, -1, 0].cpu())
-                            raw_r = float(pred[0, -1, 1].cpu())
-                            print(f"[{frame_count}] {model_type}: L={raw_l:.3f} R={raw_r:.3f}")
-                            print(f"[{frame_count}] EMG: L={left_emg}% R={right_emg}%")
-                    else:
-                        total_emg = float(pred[0, -1, 0].cpu()) * 100 * OUTPUT_SCALE
-                        l_curl = max(0, (180 - elbow_l_deg) / 180)
-                        r_curl = max(0, (180 - elbow_r_deg) / 180)
-                        total_curl = l_curl + r_curl + 0.001
-                        left_emg = min(100, apply_deadzone(total_emg * (l_curl / total_curl), l_elbow_cos))
-                        right_emg = min(100, apply_deadzone(total_emg * (r_curl / total_curl), r_elbow_cos))
-                        # 좌우 보정 계수 적용
-                        left_emg = int(left_emg * LEFT_SCALE)
-                        right_emg = int(right_emg * RIGHT_SCALE)
-                        left_emg = apply_noise_gate(left_emg)
-                        right_emg = apply_noise_gate(right_emg)
+                    # EMA 스무딩 적용 (불안정성 완화) & 가시성 체크 (Low Confidence Hold)
+                    # 개인 모델 L은 빠른 EMA 적용 (0.5초 싱크 앞당김)
+                    l_alpha = PERSONAL_EMA_ALPHA_L if model_type == "Personal" else EMA_ALPHA
+                    if l_vis > VISIBILITY_THRESHOLD:
+                         ema_left_emg = l_alpha * left_emg + (1 - l_alpha) * ema_left_emg
+                    
+                    if r_vis > VISIBILITY_THRESHOLD:
+                         ema_right_emg = EMA_ALPHA * right_emg + (1 - EMA_ALPHA) * ema_right_emg
+                    
+                    # 최종 출력값 (정수형 변환)
+                    left_emg = int(ema_left_emg)
+                    right_emg = int(ema_right_emg)  # 제한 해제
 
-                        # 2D Hard Deadzone 적용 (Visual Lock)
-                        if is_left_down_2d: left_emg = 0
-                        if is_right_down_2d: right_emg = 0
+                    # [지연 적용] 일반 모델 R값 0.8초(24프레임) 지연
+                    right_delay_buffer.append(right_emg)
+                    if model_type == "Base(Sym)":
+                        right_emg = right_delay_buffer[0]
+
+            # ========== 반복 횟수 카운팅 로직 ==========
+            current_time = time.time()
+            if not is_rep_active:
+                # 활성 상태가 아닐 때: 임계값 넘으면 카운트
+                if model_type == "Base(Sym)":
+                    # 일반 모델: L과 R 모두 20 이상이어야 카운트
+                    condition = (left_emg > 20) and (right_emg > 20)
+                else:
+                    # 그 외: 둘 중 하나라도 높으면 카운트 (기존 로직)
+                    condition = max(left_emg, right_emg) >= REP_THRESHOLD
+
+                if condition:
+                    # 쿨다운 체크
+                    if current_time - last_rep_time > REP_COOLDOWN:
+                        rep_count += 1
+                        last_rep_time = current_time
+                        is_rep_active = True
+                        print(f"[EVENT] 횟수 증가! ({rep_count}회) - L:{left_emg}, R:{right_emg}")
+            else:
+                # 활성 상태일 때: 히스테리시스 이하로 떨어져야 리셋
+                if model_type == "Base(Sym)":
+                     # 둘 다 20 미만으로 떨어져야 리셋? 아니면 하나라도?
+                     # 보통 '올라갔다 내려오는' 것이므로, 둘 다 떨어지거나 하나라도 떨어지면?
+                     # 안정성을 위해 'max < 20' (둘 다 20 미만)으로 설정
+                     reset_condition = max(left_emg, right_emg) < 20
+                else:
+                     reset_condition = max(left_emg, right_emg) < REP_HYSTERESIS
+
+                if reset_condition:
+                    is_rep_active = False
+
 
             # ========== 실시간 스트리밍 (0.5초 간격) ==========
             current_time = time.time()
@@ -936,9 +1107,8 @@ while True:
         cv2.putText(canvas, f'Err: {error_text}', (300, 50),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.4, (100, 100, 255), 1)
 
-    swap_indicator = "SWAP" if SWAP_LEFT_RIGHT else "ORIG"
     personal_indicator = "P:ON" if PERSONALIZED_ENABLED else "P:OFF"
-    cv2.putText(canvas, f"'m':mode 'p':{personal_indicator} 's':save 'r':reset 'd':debug 'l':{swap_indicator} 't':stream 'q':quit", (10, 75),
+    cv2.putText(canvas, f"'p':{personal_indicator} 's':save 'd':debug 'q':quit", (10, 75),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 200, 200), 1)
 
     cv2.imshow('Dumbbell Curl EMG - 3D World', canvas)
@@ -951,44 +1121,9 @@ while True:
         avg_emg = (left_emg + right_emg) // 2
         result = send_to_backend(USER_ID, avg_emg)
         print(f"[저장] L:{left_emg} R:{right_emg} Avg:{avg_emg} → {result}")
-    elif key == ord('r'):
-        feature_buffer.clear()
-        angles_history.clear()
-        ref_joints = None  # 기준 자세도 리셋
-        print("[리셋] 버퍼 및 기준 자세 초기화")
     elif key == ord('d'):
         DEBUG_MODE = not DEBUG_MODE
         print(f"[디버그] {'ON' if DEBUG_MODE else 'OFF'}")
-    elif key == ord('m'):
-        USE_ANGLE_BASED_ACTIVATION = not USE_ANGLE_BASED_ACTIVATION
-        mode_name = "각도 기반 (좌우 독립)" if USE_ANGLE_BASED_ACTIVATION else "모델 기반"
-        print(f"[모드 전환] {mode_name}")
-    elif key == ord('l'):
-        SWAP_LEFT_RIGHT = not SWAP_LEFT_RIGHT
-        swap_status = "ON (L↔R 스왑)" if SWAP_LEFT_RIGHT else "OFF (원본 매핑)"
-        print(f"[좌우 스왑] {swap_status}")
-        print("  → 화면의 왼쪽/오른쪽과 실제 팔이 맞지 않으면 이 설정을 토글하세요")
-    elif key == ord('t'):
-        # 실시간 스트리밍 토글
-        if publisher:
-            summary = publisher.end_session()
-            if summary:
-                print(f"[스트리밍 종료] 평균 EMG: {summary.get('avg_emg')}, 총 횟수: {summary.get('total_reps')}")
-            publisher = None
-        elif REALTIME_PUBLISHER_AVAILABLE:
-            publisher = RealtimePublisher(
-                user_id=USER_ID,
-                sports_id=SPORTS_ID,
-                backend_url=BACKEND_REALTIME_URL,
-                publish_interval=STREAMING_INTERVAL
-            )
-            if publisher.start_session():
-                print("[스트리밍 시작] 세션 활성화")
-            else:
-                print("[스트리밍 실패] 백엔드 연결 확인")
-                publisher = None
-        else:
-            print("[스트리밍 불가] realtime_publisher 모듈 없음")
     elif key == ord('p'):
         # 개인화 모델 ON/OFF 토글
         if personalized_model is not None and personalized_model.adapter_loaded:
