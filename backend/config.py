@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     REDIS_PORT: int = 6379
     REDIS_DB: int = 0
 
+    # ----------------------------------------------------------------
+    # 6. AI 모델 경로 설정
+    # ----------------------------------------------------------------
+    AI_MODELS_DIR: Optional[str] = None
+
     class Config:
         """
         [Pydantic 설정 내부 클래스]
