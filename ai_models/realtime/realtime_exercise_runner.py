@@ -41,7 +41,7 @@ from collections import deque
 import mediapipe as mp
 import requests
 import redis
-
+from mediapipe import solutions
 print(f"[DEBUG] Protobuf Implementation: {os.environ.get('PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION')}")
 print(f"[DEBUG] Mediapipe solutions: {hasattr(mp, 'solutions')}")
 # ============================================================
@@ -764,7 +764,7 @@ class RealtimeExerciseRunner:
         # B. MediaPipe 모델 초기화
         # --------------------------------------------------------
         print("[MediaPipe] Initializing pose model...")
-        mp_pose = mp.solutions.pose
+        mp_pose = solutions.pose
         pose = mp_pose.Pose(
             static_image_mode=False,
             model_complexity=1,
