@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.11-slim
 
 # Install system dependencies for OpenCV and MediaPipe
 # libgl1-mesa-glx: Required for OpenGL (OpenCV)
