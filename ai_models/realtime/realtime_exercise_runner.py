@@ -977,7 +977,19 @@ class RealtimeExerciseRunner:
 
         import mediapipe as mp
 
-        mp_pose = mp.solutions.pose
+        try:
+            mp_pose = mp.solutions.pose
+        except AttributeError:
+            print("[ERROR] 'mediapipe' has no attribute 'solutions'.")
+            print(
+                "[ERROR] This usually means your mediapipe installation is broken or incompatible with installed protobuf."
+            )
+            print(
+                "[ERROR] Try: pip install --force-reinstall mediapipe protobuf==3.20.3"
+            )
+            sys.stdout.flush()
+            return
+
         pose = mp_pose.Pose(
             static_image_mode=False,
             model_complexity=1,  # 0=Lite(빠름), 1=Full(균형), 2=Heavy(정확)

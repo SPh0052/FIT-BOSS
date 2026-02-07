@@ -1,243 +1,35 @@
-a2wsgi==1.10.10
-absl-py==2.3.1
-accelerate==1.7.0
-aiofiles==24.1.0
-aiohappyeyeballs==2.6.1
-aiohttp==3.13.3
-aiosignal==1.4.0
-aiosqlite==0.22.1
-alembic==1.18.1
-annotated-doc==0.0.4
-annotated-types==0.7.0
-anyio==4.12.0
-appdirs==1.4.4
-APScheduler==3.11.2
-archspec @ file:///home/conda/feedstock_root/build_artifacts/archspec_1737352602016/work
-asgiref==3.11.0
-attrs==25.4.0
-bcrypt==5.0.0
-bentoml==1.4.15
-bitsandbytes==0.46.0
-black==25.12.0
-bleach==6.3.0
-blinker==1.9.0
-boltons @ file:///home/conda/feedstock_root/build_artifacts/boltons_1749686179973/work
-Brotli @ file:///D:/bld/brotli-split_1764017006836/work
-cachetools==5.5.2
-cattrs==23.1.2
-certifi==2026.1.4
-cffi @ file:///D:/bld/cffi_1761202855497/work
-chardet==5.2.0
-charset-normalizer @ file:///home/conda/feedstock_root/build_artifacts/charset-normalizer_1760437218288/work
-click==8.3.1
-click-option-group==0.5.9
-cloudpickle==3.1.2
-colorama @ file:///home/conda/feedstock_root/build_artifacts/colorama_1733218098505/work
-conda @ file:///D:/bld/conda_1764077434053/work/conda-src
-conda-libmamba-solver @ file:///home/conda/feedstock_root/build_artifacts/conda-libmamba-solver_1764081326783/work/src
-conda-package-handling @ file:///home/conda/feedstock_root/build_artifacts/conda-package-handling_1736345463896/work
-conda_package_streaming @ file:///home/conda/feedstock_root/build_artifacts/conda-package-streaming_1751548120229/work
-contourpy==1.3.3
-cryptography==46.0.3
-cycler==0.12.1
-databricks-sdk==0.77.0
-diffusers==0.33.1
-distro @ file:///home/conda/feedstock_root/build_artifacts/distro_1734729835256/work
-docker==7.1.0
-ecdsa==0.19.1
-fastapi==0.128.0
-ffmpy==1.0.0
-filelock==3.20.2
-Flask==3.1.2
-flatbuffers==25.12.19
-fonttools==4.61.1
-frozendict @ file:///D:/bld/frozendict_1763082808593/work
-frozenlist==1.8.0
-fs==2.4.16
-fsspec==2025.12.0
-gemini-cli==0.2.5
-gitdb==4.0.12
-GitPython==3.1.46
-google-ai-generativelanguage==0.4.0
-google-api-core==2.28.1
-google-auth==2.47.0
-google-generativeai==0.3.2
-googleapis-common-protos==1.72.0
-GPUtil==1.4.0
-gradio==5.34.0
-gradio_client==1.10.3
-graphene==3.4.3
-graphql-core==3.2.7
-graphql-relay==3.2.0
-greenlet==3.3.0
-groovy==0.1.2
-grpcio==1.76.0
-grpcio-status==1.62.3
-h11==0.16.0
-h2 @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_h2_1756364871/work
-hf-xet==1.2.0
-hpack @ file:///home/conda/feedstock_root/build_artifacts/hpack_1737618293087/work
-httpcore==1.0.9
-httptools==0.7.1
-httpx==0.28.1
-httpx-ws==0.8.2
-huggingface-hub==0.36.0
-hyperframe @ file:///home/conda/feedstock_root/build_artifacts/hyperframe_1737618333194/work
-idna @ file:///home/conda/feedstock_root/build_artifacts/idna_1760286409563/work
-importlib_metadata==8.7.1
-iniconfig==2.3.0
-itsdangerous==2.2.0
-jax==0.9.0
-jaxlib==0.9.0
-Jinja2==3.1.6
-joblib==1.5.3
-jsonpatch @ file:///home/conda/feedstock_root/build_artifacts/jsonpatch_1733814567314/work
-jsonpointer @ file:///D:/bld/jsonpointer_1756754139830/work
-kaggle==1.8.3
-kagglehub==0.3.13
-kagglesdk==0.1.14
-kantoku==0.18.3
-kiwisolver==1.4.9
-libmambapy @ file:///D:/bld/bld/rattler-build_libmambapy_1764158599/work/libmambapy
-librt==0.7.7
-Mako==1.3.10
-Markdown==3.10
-markdown-it-py==4.0.0
-MarkupSafe==3.0.3
-matplotlib==3.10.8
-mdurl==0.1.2
-mediapipe==0.10.13
-menuinst @ file:///D:/bld/menuinst_1761299766992/work
-ml_dtypes==0.5.4
-mlflow==2.22.0
-mlflow-skinny==2.22.0
-mpmath==1.3.0
-msgpack @ file:///D:/bld/msgpack-python_1762503985036/work
-multidict==6.7.0
-mypy==1.19.1
-mypy_extensions==1.1.0
-networkx==3.6.1
-numpy==2.4.0
-nvidia-ml-py==13.590.44
-opencv-contrib-python==4.13.0.90
-opencv-python==4.13.0.90
-opentelemetry-api==1.39.1
-opentelemetry-instrumentation==0.60b1
-opentelemetry-instrumentation-aiohttp-client==0.60b1
-opentelemetry-instrumentation-asgi==0.60b1
-opentelemetry-sdk==1.39.1
-opentelemetry-semantic-conventions==0.60b1
-opentelemetry-util-http==0.60b1
-opt_einsum==3.4.0
-orjson==3.11.5
-packaging==25.0
-pandas==2.3.3
-paramiko==3.5.1
-passlib==1.7.4
-pathspec==1.0.0
-peft==0.15.2
-pillow==11.2.1
-pip-requirements-parser==32.0.1
-platformdirs==4.5.1
-pluggy @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_pluggy_1764896838/work
-prometheus-fastapi-instrumentator==7.1.0
-prometheus_client==0.23.1
-prompt_toolkit==3.0.52
-propcache==0.4.1
-proto-plus==1.27.0
-protobuf==4.25.3
-psutil==7.2.1
-pyarrow==19.0.1
-pyasn1==0.6.2
-pyasn1_modules==0.4.2
-pycosat @ file:///D:/bld/pycosat_1757744591049/work
-pycparser==2.23
-pydantic==2.11.10
-pydantic-settings==2.12.0
-pydantic_core==2.33.2
-pydub==0.25.1
-Pygments==2.19.2
-PyMySQL==1.1.2
-PyNaCl==1.6.2
-pyparsing==3.3.1
-pyserial==3.5
-PySocks @ file:///D:/bld/pysocks_1733217287171/work
-pytest==9.0.2
-pytest-asyncio==1.3.0
-python-dateutil==2.9.0.post0
-python-dotenv==1.2.1
-python-jose==3.5.0
-python-json-logger==4.0.0
-python-multipart==0.0.21
-python-slugify==8.0.4
-pytokens==0.3.0
-pytz==2025.2
-pywin32==311
-PyYAML==6.0.3
-pyzmq==27.1.0
-questionary==2.1.1
-redis==7.1.0
-regex==2025.11.3
-reportlab==4.4.1
-requests @ file:///home/conda/feedstock_root/build_artifacts/requests_1755614211359/work
-rich==14.2.0
-rsa==4.9.1
-ruamel.yaml @ file:///D:/bld/ruamel.yaml_1761160614229/work
-ruamel.yaml.clib @ file:///D:/bld/ruamel.yaml.clib_1760564215758/work
-ruff==0.14.10
-safehttpx==0.1.7
-safetensors==0.7.0
-schema==0.7.8
-scikit-learn==1.8.0
-scipy==1.16.3
-scp==0.15.0
-semantic-version==2.10.0
-setuptools==80.9.0
-shellingham==1.5.4
-simple-di==0.1.5
-six==1.17.0
-smmap==5.0.2
-sounddevice==0.5.5
-SQLAlchemy==2.0.45
-sqlmodel==0.0.24
-sqlparse==0.5.5
-starlette==0.50.0
-sympy==1.14.0
-text-unidecode==1.3
-threadpoolctl==3.6.0
-tokenizers==0.21.4
-toml==0.10.2
-tomli_w==1.2.0
-tomlkit==0.13.3
-torch==2.7.1+cu128
-torchaudio==2.7.1+cu128
-torchvision==0.22.1+cu128
-tornado==6.5.4
-tqdm @ file:///home/conda/feedstock_root/build_artifacts/tqdm_1735661334605/work
-transformers==4.52.4
-truststore @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_truststore_1753886790/work
-typer==0.21.1
-typer-slim==0.21.0
-types-requests==2.32.4.20250913
-types-tqdm==4.67.0.20250809
-typing-inspection==0.4.2
-typing_extensions==4.15.0
-tzdata==2025.3
-tzlocal==5.3.1
-urllib3==2.6.2
-uvicorn==0.40.0
-waitress==3.0.2
-watchfiles==1.1.1
-wcwidth==0.2.14
-webencodings==0.5.1
-websocket-client==1.9.0
-websockets==15.0.1
-Werkzeug==3.1.5
-wheel==0.45.1
-win_inet_pton @ file:///D:/bld/win_inet_pton_1733130564612/work
-wrapt==1.17.3
-wsproto==1.3.2
-yarl==1.22.0
-yt-dlp==2025.12.8
-zipp==3.23.0
-zstandard==0.25.0
+# Web Framework & API
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+python-dotenv
+requests
+python-multipart
+python-jose[cryptography]
+passlib[bcrypt]
+aiofiles
+websockets
+
+# Database & Cache
+sqlalchemy
+pymysql
+redis
+
+# AI & Computer Vision
+numpy
+# mediapipe 0.10.14 is the latest stable that works well
+mediapipe>=0.10.14
+# headless version avoids X11 dependencies on server
+opencv-python-headless
+# Compatible protobuf version
+protobuf>=3.20.0,<5.0.0
+# Pillow for image processing
+pillow
+
+# Machine Learning (Standard versions)
+torch
+torchaudio
+torchvision
+tensorflow-cpu; sys_platform != 'win32'
+tensorflow; sys_platform == 'win32'
