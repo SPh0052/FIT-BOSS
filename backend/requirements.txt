@@ -10,6 +10,7 @@ python-jose[cryptography]
 passlib[bcrypt]
 aiofiles
 websockets
+httpx  # for external API calls (LLM service)
 APScheduler
 
 # Database & Cache
@@ -23,10 +24,13 @@ numpy
 mediapipe>=0.10.14
 # headless version avoids X11 dependencies on server
 opencv-python-headless
-# Consistent protobuf version for MediaPipe
+# Compatible protobuf version for MediaPipe
 protobuf==3.20.3
 # Pillow for image processing
 pillow
+
+# Google Generative AI (Gemini)
+google-generativeai
 
 # Machine Learning (Standard versions)
 torch
