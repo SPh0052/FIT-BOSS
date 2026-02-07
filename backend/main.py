@@ -145,17 +145,17 @@ origins = [
     "https://i14e102.p.ssafy.io:443",
 ]
 
-# 로컬호스트 및 사설 IP 대역 허용 (포트 무관)
-# origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?"
-origin_regex = r"https?://.*"
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_origin_regex=origin_regex, # Regex로 유연하게 허용
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    # 로컬호스트 및 사설 IP 대역 허용 (포트 무관)
+    # origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?"
+    # origin_regex = r"https?://.*"
+    
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],  # [Fix] 모든 오리진 허용 (WebSocket 403 해결)
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 
 # ==========================================
