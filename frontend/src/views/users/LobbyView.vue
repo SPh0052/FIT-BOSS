@@ -302,7 +302,7 @@ const startGame = async () => {
 // [추가됨] 런처 다운로드 함수
 const downloadLauncher = () => {
   // 실제 파일 경로로 수정 필요
-  window.location.href = "https://i14e102.p.ssafy.io/download/FitBoss.exe";
+  window.location.href = "https://i14e102.p.ssafy.io/download/FitBoss_SetUp.exe";
   // window.location.href = "http://localhost:5173/download/FitBoss.exe";
 };
 

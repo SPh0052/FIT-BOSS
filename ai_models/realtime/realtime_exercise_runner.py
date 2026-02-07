@@ -25,6 +25,7 @@ os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
 os.environ['CUDA_VISIBLE_DEVICES'] = '0'
 # OpenCV CUDA 가속 활성화
 os.environ['OPENCV_CUDA_DEVICE'] = '0'
+os.environ["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
 import cv2
 import time
 import json
@@ -37,10 +38,12 @@ from typing import Optional, Dict, List, Tuple, Any
 from dataclasses import dataclass, field
 from datetime import datetime
 from collections import deque
-
+import mediapipe as mp
 import requests
 import redis
 
+print(f"[DEBUG] Protobuf Implementation: {os.environ.get('PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION')}")
+print(f"[DEBUG] Mediapipe solutions: {hasattr(mp, 'solutions')}")
 # ============================================================
 # 프레임 전송 설정 (Redis Direct Write - 화질 복구)
 # ============================================================
@@ -114,9 +117,9 @@ class SetData:
         """세트 전체 데미지 합산 (정수)"""
         return sum(rep.get_damage() for rep in self.reps)
 
-    def is_complete(self, target_reps: int = REPS_PER_SET) -> bool:
-        """세트 완료 여부"""
-        return len(self.reps) >= target_reps
+    def is_complete(self) -> bool:
+        """세트 완료 여부 (3회)"""
+        return len(self.reps) >= REPS_PER_SET
 
     def reset(self):
         """세트 데이터 초기화"""
@@ -204,25 +207,25 @@ class RealtimeExerciseRunner:
         self.exercise_type = exercise_type
         self.user_id = user_id
         self.session_id = session_id
-        self.camera_index = camera_index
-        self.target_reps = target_reps
+        self.camera_source = camera_source # 변수명 변경 (index -> source)
+        self.target_reps = target_reps     # 변수 저장
 
-        # 운동 설정
+        # 운동 설정 로드
         self.config = EXERCISE_CONFIG.get(exercise_type)
         if not self.config:
             raise ValueError(f"Unknown exercise: {exercise_type}")
 
         self.sports_id = self.config["sports_id"]
 
-        # 스코어러 & 예측기
+        # AI 모델 초기화 (Scorer, Predictor, Classifier)
         self.accuracy_scorer = get_accuracy_scorer(exercise_type)
         self.emg_predictor = get_emg_predictor(exercise_type)
-
-        # 데이터 트래커
+        
+        # 데이터 컨테이너 초기화
         self.set_data = SetData()
         self.session_data = SessionData()
 
-        # Redis 클라이언트
+        # Redis 클라이언트 (문자열 데이터 전송용 - JSON 등)
         self.redis_client = redis.Redis(
             host=REDIS_HOST,
             port=REDIS_PORT,
