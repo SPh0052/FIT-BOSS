@@ -146,8 +146,8 @@ origins = [
 ]
 
 # 로컬호스트 및 사설 IP 대역 허용 (포트 무관)
-origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?"
-
+# origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?"
+origin_regex = r"https?://.*"
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
