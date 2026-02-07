@@ -51,12 +51,6 @@ class Settings(BaseSettings):
     REDIS_HOST: str = "localhost"  # Docker 배포 시 'redis'로 변경 가능
     REDIS_PORT: int = 6379
     REDIS_DB: int = 0
-    
-    # ----------------------------------------------------------------
-    # 6. AI Inference & Adapter 설정
-    # ----------------------------------------------------------------
-    AI_PYTHON_PATH: Optional[str] = None  # AI 모델 실행용 Python 경로 (없으면 시스템 기본값 사용)
-    AI_MODELS_DIR: Optional[str] = None   # AI 모델 프로젝트 루트 디렉토리 (없으면 상대 경로 계산)
 
     class Config:
         """
@@ -69,7 +63,7 @@ class Settings(BaseSettings):
         # 해당 디렉토리 내의 '.env' 파일을 로드 대상으로 지정합니다.
         env_file = os.path.join(base_dir, ".env")
         env_file_encoding = "utf-8"
-        extra = "ignore"
+
 # ----------------------------------------------------------------
 # 전역 설정 인스턴스 생성
 # 다른 파일에서는 이 'settings' 변수를 import 해서 사용합니다.

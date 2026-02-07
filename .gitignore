@@ -180,7 +180,7 @@ pyrightconfig.json
 !.vscode/launch.json
 !.vscode/extensions.json
 !.vscode/*.code-snippets
-
+metadata.json
 # Local History for Visual Studio Code
 .history/
 
@@ -322,9 +322,15 @@ results/
 # ======================
 # Zone.Identifier 파일 (Windows 다운로드 메타데이터)
 *:Zone.Identifier
+*Zone.Identifier
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# ======================
+# Legacy / Unused (대용량)
+# ======================
+ai_models/MIA/
 
 # ======================
 # Jupyter Notebook
@@ -339,6 +345,11 @@ Desktop.ini
 *.bak
 *.tmp
 *.temp
+
+# ======================
+# Executables (대용량)
+# ======================
+*.exe
 
 # Claude Code
 .claude/

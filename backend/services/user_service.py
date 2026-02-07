@@ -140,7 +140,7 @@ def get_user_profile(db: Session, user_id: int):
     latest_log = db.execute(stmt).scalars().first()
 
     # 3. [추가] 통계 계산 (총 칼로리 & 총 플레이 시간)
-    
+
     # (1) 총 플레이 시간: GameLog 전체 합산 (JOIN 불필요)
     time_stmt = (
         select(func.sum(GameLog.play_time))
@@ -180,12 +180,12 @@ def get_user_profile(db: Session, user_id: int):
 
         # 해당 판의 플레이 시간
         play_time = game_log.play_time if game_log.play_time else 0
-        
+
         # 칼로리 계산
         met = DEFAULT_MET
         if sport.name in MET_VALUES:
             met = MET_VALUES[sport.name]
-        
+
         # 공식: MET * kg * hour
         hours = play_time / 3600.0
         burned = met * user_weight * hours

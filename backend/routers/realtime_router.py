@@ -27,7 +27,7 @@ from services.realtime_service import (
 )
 from utils.connection_manager import manager
 
-router = APIRouter(tags=["Realtime WebSocket"])
+router = APIRouter(tags=["Realtime Exercise"])
 
 
 # ========== Schemas ==========

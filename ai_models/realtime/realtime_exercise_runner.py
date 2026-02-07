@@ -55,6 +55,8 @@ FRAME_MAX_HEIGHT = 480
 # Redis 듀얼 트랙 키 prefix
 REDIS_FRAME_KEY = "exercise:frame"  # 영상 트랙 (최신 1개만 유지)
 REDIS_DATA_KEY = "exercise:data"    # 데이터 트랙 (누적 저장)
+DATA_PUSH_INTERVAL = 3             # 데이터는 N프레임마다 RPUSH (쓰기 부하 감소)
+DATA_LIST_MAX_LEN = 5000           # 리스트 최대 길이 (초과 시 LTRIM)
 
 # 경로 설정
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -198,8 +200,8 @@ class RealtimeExerciseRunner:
         exercise_type: str,
         user_id: int,
         session_id: str,
-        camera_source: str,  # [변경] int -> str ( '0' 또는 'redis' )
-        target_reps: int = 3 # [추가] 목표 횟수
+        camera_index: int = CAMERA_INDEX,
+        target_reps: int = REPS_PER_SET,
     ):
         self.exercise_type = exercise_type
         self.user_id = user_id
@@ -228,25 +230,20 @@ class RealtimeExerciseRunner:
             port=REDIS_PORT,
             decode_responses=True
         )
-        
-        # [추가] Redis 바이너리 클라이언트 (이미지 수신용 - 디코딩 안 함)
-        # host='127.0.0.1' (Docker 내부에서는 localhost 사용)
-        self.redis_binary = redis.Redis(
-            host=REDIS_HOST,
-            port=REDIS_PORT,
-            decode_responses=False
-        )
 
-        # 상태 추적 변수 초기화
+        # 상태 추적
         self.prev_phase = "UNKNOWN"
+        self._data_push_counter = 0  # 데이터 RPUSH 간격 카운터
         self.seen_bottom = False
         self.is_running = False
         self.rep_in_progress = False
+        self._pending_set_complete = False  # 세트 완료 지연 처리 플래그
+        self._last_rep_complete_time = 0  # 마지막 횟수 완료 시간 (쿨다운용)
 
         # 오류 분류기 (LSTM 기반)
         self.error_classifier = get_error_classifier(exercise_type)
 
-        # 최근 오류 결과 캐시
+        # 최근 오류 결과 캐시 (프론트엔드 전송용)
         self.last_error_result = None
 
     # ========================================================
@@ -292,36 +289,62 @@ class RealtimeExerciseRunner:
                     "user_id": self.user_id,
                     "session_id": self.session_id
                 })
-                self.redis_client.set(frame_key, frame_data, ex=60)  # 60초 TTL
+                self.redis_client.set(frame_key, frame_data, ex=5)  # 5초 TTL (실시간 버퍼)
 
             # ============================================================
-            # 트랙 2: 운동 데이터 → Redis RPUSH (누적 저장)
+            # 트랙 2: 운동 데이터 → Redis RPUSH (N프레임마다, 쓰기 부하 감소)
             # ============================================================
-            data_key = f"{REDIS_DATA_KEY}:{self.user_id}:{self.session_id}"
+            self._data_push_counter += 1
+            if self._data_push_counter >= DATA_PUSH_INTERVAL:
+                self._data_push_counter = 0
 
-            # 오류 정보 포함
-            error_data = {}
-            if self.last_error_result:
-                error_data = {
-                    "errors": {k: round(v, 3) for k, v in self.last_error_result.items()},
-                    "error_detected": any(v > 0.5 for v in self.last_error_result.values()),
-                }
+                data_key = f"{REDIS_DATA_KEY}:{self.user_id}:{self.session_id}"
 
-            metric_data = json.dumps({
-                "user_id": self.user_id,
-                "session_id": self.session_id,
-                "sports_id": self.sports_id,
-                "left_emg": left_emg,
-                "right_emg": right_emg,
-                "accuracy": accuracy,
-                "rep_count": rep_count,
-                "set_count": set_count,
-                "phase": phase,
-                "timestamp": timestamp,
-                **error_data,
-            })
-            self.redis_client.rpush(data_key, metric_data)
-            self.redis_client.expire(data_key, 3600)  # 1시간 TTL
+                try:
+                    # 오류 정보 포함
+                    error_data = {}
+                    if self.last_error_result:
+                        error_data = {
+                            "errors": {k: float(round(v, 3)) for k, v in self.last_error_result.items()},
+                            "error_detected": bool(any(v > 0.5 for v in self.last_error_result.values())),
+                        }
+
+                    metric_data = json.dumps({
+                        "user_id": int(self.user_id),
+                        "session_id": str(self.session_id),
+                        "sports_id": int(self.sports_id),
+                        "left_emg": int(left_emg),
+                        "right_emg": int(right_emg),
+                        "accuracy": int(accuracy),
+                        "rep_count": int(rep_count),
+                        "set_count": int(set_count),
+                        "phase": str(phase),
+                        "timestamp": timestamp,
+                        **error_data,
+                    })
+                    self.redis_client.rpush(data_key, metric_data)
+                    # 리스트 크기 제한 (오래된 데이터 제거)
+                    self.redis_client.ltrim(data_key, -DATA_LIST_MAX_LEN, -1)
+                    self.redis_client.expire(data_key, 7200)  # 2시간 TTL (세션 동안 유지)
+
+                    # [DEBUG] 첫 3회 데이터 RPUSH 로그
+                    if not hasattr(self, '_data_push_success'):
+                        self._data_push_success = 0
+                    self._data_push_success += 1
+                    if self._data_push_success <= 3:
+                        print(f"[DEBUG RPUSH] #{self._data_push_success} key={data_key}, "
+                              f"L={left_emg}, R={right_emg}, acc={accuracy}, phase={phase}")
+                        sys.stdout.flush()
+
+                except Exception as data_err:
+                    if not hasattr(self, '_data_push_fail'):
+                        self._data_push_fail = 0
+                    self._data_push_fail += 1
+                    if self._data_push_fail <= 5:
+                        print(f"[ERROR DATA RPUSH] #{self._data_push_fail}: {type(data_err).__name__}: {data_err}")
+                        print(f"  key={data_key}, left_emg type={type(left_emg)}, "
+                              f"accuracy type={type(accuracy)}, error_data={error_data}")
+                        sys.stdout.flush()
 
             # 성공 카운트
             RealtimeExerciseRunner._send_success_count += 1
@@ -488,11 +511,12 @@ class RealtimeExerciseRunner:
         self.rep_in_progress = False
 
         current_reps = len(self.set_data.reps)
-        print(f"[Rep] Completed: {current_reps}/{REPS_PER_SET}")
+        print(f"[Rep] Completed: {current_reps}/{self.target_reps}")
 
-        # 세트 완료 체크 (3회)
-        if self.set_data.is_complete():
-            self.on_set_complete()
+        # 세트 완료 체크 — 즉시 리셋하지 않고 플래그만 설정
+        # (send_to_frontend에서 "target_reps/target_reps" 상태를 보낸 후 리셋)
+        if self.set_data.is_complete(self.target_reps):
+            self._pending_set_complete = True
 
     def on_set_complete(self):
         """세트 완료 시 호출 (3회 완료)"""
@@ -551,8 +575,9 @@ class RealtimeExerciseRunner:
         # 오류 결과 기반 정확도 계산 (Phase 기반 필터링 포함)
         accuracy = self._calculate_accuracy_from_errors(phase)
 
-        # Rep 상태 관리
-        self._update_rep_state(phase)
+        # Rep 상태 관리 (EMG 기반 카운팅)
+        avg_emg = (left_emg + right_emg) / 2.0
+        self._update_rep_state(phase, avg_emg)
 
         return left_emg, right_emg, accuracy, phase
 
@@ -688,21 +713,59 @@ class RealtimeExerciseRunner:
 
         return "UNKNOWN"
 
-    def _update_rep_state(self, phase: str):
-        """Rep 상태 업데이트 (Phase 기반)"""
-        # 스쿼트: READY → DOWN → BOTTOM → UP → READY
-        # BOTTOM을 지나 다시 READY/FINISH가 되면 1회 완료
+    # EMG 기반 횟수 카운팅 임계값 (프론트엔드 표시 기준)
+    # 운동별 스케일: dumbbell_curl=5, squat/side_lunge=3 (프론트엔드와 동일)
+    EMG_DISPLAY_SCALE_MAP = {
+        "dumbbell_curl": 5,
+        "squat": 3,
+        "side_lunge": 3,
+    }
+    # 운동별 임계값: (HIGH, LOW) - 표시 EMG 기준
+    EMG_THRESHOLD_MAP = {
+        "dumbbell_curl": (40, 30),  # 40% 이상 → 활성, 30% 이하 → 1회 완료
+        "squat": (50, 30),          # 50% 이상 → 활성, 30% 이하 → 1회 완료
+        "side_lunge": (50, 30),     # 50% 이상 → 활성, 30% 이하 → 1회 완료
+    }
 
-        if phase == "BOTTOM":
-            if not self.seen_bottom:
+    # 디버그 카운터
+    _rep_debug_count = 0
+
+    # 횟수 인식 쿨다운 (초)
+    REP_COOLDOWN_SEC = 1.5
+
+    def _update_rep_state(self, phase: str, avg_emg: float = 0):
+        """Rep 상태 업데이트 (EMG 기반)
+
+        표시 근활성도가 HIGH 이상 올라간 후 LOW 이하로 떨어지면 1회 카운트.
+        DB 저장값(raw EMG)은 변경 없음, 횟수 인식용 스케일만 적용.
+        쿨다운: 1회 완료 후 0.5초간 다음 횟수 시작 방지 (노이즈 필터링)
+        """
+        scale = self.EMG_DISPLAY_SCALE_MAP.get(self.exercise_type, 3)
+        high_thresh, low_thresh = self.EMG_THRESHOLD_MAP.get(self.exercise_type, (50, 30))
+        displayed_emg = avg_emg * scale
+
+        # [DEBUG] 횟수 인식 상태 로깅
+        RealtimeExerciseRunner._rep_debug_count += 1
+        if RealtimeExerciseRunner._rep_debug_count <= 10 or RealtimeExerciseRunner._rep_debug_count % 30 == 0:
+            print(f"[REP DEBUG #{RealtimeExerciseRunner._rep_debug_count}] "
+                  f"raw_avg={avg_emg:.1f}, scale={scale}, displayed={displayed_emg:.1f}, "
+                  f"thresh=({high_thresh},{low_thresh}), seen_bottom={self.seen_bottom}, in_progress={self.rep_in_progress}")
+
+        # 쿨다운 체크: 마지막 횟수 완료 후 0.5초 이내면 새 횟수 시작 안 함
+        current_time = time.time()
+        in_cooldown = (current_time - self._last_rep_complete_time) < self.REP_COOLDOWN_SEC
+
+        if displayed_emg >= high_thresh:
+            if not self.seen_bottom and not in_cooldown:
                 self.seen_bottom = True
                 if not self.rep_in_progress:
                     self.on_rep_start()
 
-        elif phase in ("READY", "FINISH"):
+        elif displayed_emg <= low_thresh:
             if self.seen_bottom:
                 self.seen_bottom = False
                 if self.rep_in_progress:
+                    self._last_rep_complete_time = current_time  # 쿨다운 시작
                     self.on_rep_complete()
 
         self.prev_phase = phase
@@ -710,276 +773,324 @@ class RealtimeExerciseRunner:
     def run(self):
         """메인 실행"""
         import sys
-        sys.stdout.flush()  # 버퍼 강제 출력
+        sys.stdout.flush()  # 버퍼 즉시 출력
 
-        # 시작 로그 출력
         print("\n" + "=" * 60)
-        print(f"  Fit-Boss 실시간 운동 추론 실행")
+        print(f"  Fit-Boss 실시간 운동 추론")
         print(f"  운동: {self.config['name']}")
         print(f"  User: {self.user_id} | Session: {self.session_id}")
-        print(f"  Camera Source: {self.camera_source}")
         print("=" * 60)
-        print(f"  - 목표 횟수: {self.target_reps}회/세트")
-        print(f"  - 기본 데미지: {BASE_DAMAGE}")
+        print(f"  - 1세트 = {self.target_reps}회")
+        print(f"  - 기본 데미지 = {BASE_DAMAGE}")
         print(f"  - Backend URL: {BACKEND_URL}")
         print("=" * 60 + "\n")
         sys.stdout.flush()
 
-        # --------------------------------------------------------
-        # A. 입력 소스 모드 결정 및 초기화
-        # --------------------------------------------------------
-        is_redis_mode = (str(self.camera_source).lower() == 'redis')
+        # 카메라 초기화 (인덱스 폴백)
+        camera_indices = [self.camera_index] + [i for i in range(3) if i != self.camera_index]
         cap = None
 
-        if is_redis_mode:
-            print(f"[Input] Redis Streaming Mode Activated.")
-            # Redis 키: exercise:stream:{user_id} (유니티가 여기로 쏴야 함)
-            self.stream_key = f"exercise:stream:{self.user_id}"
-            print(f"[Input] Listening for images on key: {self.stream_key}")
-        else:
-            # 로컬 웹캠 모드 초기화
-            print(f"[Camera] Waiting 2 seconds for hardware release...")
-            time.sleep(2)
-            
-            try:
-                cam_idx = int(self.camera_source)
-                print(f"[Camera] Attempting to open camera index {cam_idx}...")
-                cap = cv2.VideoCapture(cam_idx)
-                
-                if not cap.isOpened():
-                    print(f"[ERROR] Camera {cam_idx} failed to open!")
-                    return
-                
-                # 카메라 정보 출력
-                w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-                h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-                fps = cap.get(cv2.CAP_PROP_FPS)
-                print(f"[Camera] Opened successfully: {w}x{h} @ {fps}fps")
-            except ValueError:
-                print(f"[ERROR] Invalid camera index: {self.camera_source}")
-                return
+        for cam_idx in camera_indices:
+            print(f"[Camera] Attempting to open camera index {cam_idx}...")
+            sys.stdout.flush()
 
-        # --------------------------------------------------------
-        # B. MediaPipe 모델 초기화
-        # --------------------------------------------------------
-        print("[MediaPipe] Initializing pose model...")
+            cap = cv2.VideoCapture(cam_idx)
+
+            # 카메라 열기 재시도 (인덱스당 최대 2번)
+            retry_count = 0
+            while not cap.isOpened() and retry_count < 2:
+                print(f"[Camera] Index {cam_idx} open failed, retry {retry_count + 1}/2...")
+                sys.stdout.flush()
+                time.sleep(0.3)
+                cap.release()
+                cap = cv2.VideoCapture(cam_idx)
+                retry_count += 1
+
+            if cap.isOpened():
+                # 카메라 열림 확인 후 실제 프레임 읽기 테스트
+                test_ret, _ = cap.read()
+                if test_ret:
+                    print(f"[Camera] Index {cam_idx} opened and read test passed!")
+                    self.camera_index = cam_idx  # 성공한 인덱스 저장
+                    break
+                else:
+                    print(f"[Camera] Index {cam_idx} opened but read test FAILED, trying next...")
+                    cap.release()
+                    cap = None
+            else:
+                cap.release()
+                cap = None
+
+        if cap is None or not cap.isOpened():
+            print(f"[ERROR] All camera indices {camera_indices} failed to open!")
+            print("[ERROR] Possible causes:")
+            print("  - Camera is in use by another application (browser getUserMedia?)")
+            print("  - Camera not connected or driver issue")
+            print("  - Try closing all apps that use the camera")
+            sys.stdout.flush()
+            return
+
+        # 카메라 정보 출력
+        cam_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        cam_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cam_fps = cap.get(cv2.CAP_PROP_FPS)
+        print(f"[Camera] Opened successfully!")
+        print(f"[Camera] Resolution: {cam_width}x{cam_height}, FPS: {cam_fps}")
+        sys.stdout.flush()
+
+        # GPU 상태 확인
+        print("[GPU] Checking GPU availability...")
+        sys.stdout.flush()
+        try:
+            import tensorflow as tf
+            gpus = tf.config.list_physical_devices('GPU')
+            if gpus:
+                print(f"[GPU] Found {len(gpus)} GPU(s): {[g.name for g in gpus]}")
+                # GPU 메모리 동적 할당 설정
+                for gpu in gpus:
+                    tf.config.experimental.set_memory_growth(gpu, True)
+                print("[GPU] Memory growth enabled for all GPUs")
+            else:
+                print("[GPU] No GPU found, using CPU")
+        except Exception as e:
+            print(f"[GPU] TensorFlow GPU check failed: {e}")
+        sys.stdout.flush()
+
+        # MediaPipe 초기화 (GPU 최적화 설정)
+        print("[MediaPipe] Initializing pose model with GPU optimization...")
+        sys.stdout.flush()
+
         import mediapipe as mp
         mp_pose = mp.solutions.pose
         pose = mp_pose.Pose(
             static_image_mode=False,
-            model_complexity=1,
-            smooth_landmarks=True,
-            enable_segmentation=False,
+            model_complexity=1,          # 0=Lite(빠름), 1=Full(균형), 2=Heavy(정확)
+            smooth_landmarks=True,       # 랜드마크 스무딩 (떨림 방지)
+            enable_segmentation=False,   # 세그멘테이션 비활성화 (속도 향상)
+            smooth_segmentation=False,
             min_detection_confidence=0.5,
             min_tracking_confidence=0.5
         )
+        print("[MediaPipe] Pose model initialized with GPU support (if available)")
+        sys.stdout.flush()
 
-        # --------------------------------------------------------
-        # C. 추론 루프 시작
-        # --------------------------------------------------------
         self.is_running = True
         frame_count = 0
+        consecutive_read_failures = 0
+        MAX_READ_FAILURES = 30  # 연속 30회 실패 시 카메라 재초기화
         last_send_time = time.time()
         last_log_time = time.time()
 
+        print(f"[Runner] Starting main loop at {FRAME_SEND_FPS}fps transmission rate")
+        print(f"[Runner] Redis Direct Write mode: {REDIS_HOST}:{REDIS_PORT}")
+        print(f"[Runner] Frame key: {REDIS_FRAME_KEY}:{self.user_id}")
+        print(f"[Runner] Data key: {REDIS_DATA_KEY}:{self.user_id}:{self.session_id}")
+        sys.stdout.flush()
+
         try:
             while self.is_running:
-                frame = None
+                ret, frame = cap.read()
+                if not ret:
+                    consecutive_read_failures += 1
+                    if consecutive_read_failures == 1 or consecutive_read_failures % 10 == 0:
+                        print(f"[Runner] Camera read failed (consecutive: {consecutive_read_failures}/{MAX_READ_FAILURES})")
+                        sys.stdout.flush()
 
-                # [Step 1] 프레임 획득 (Redis 또는 Webcam)
-                if is_redis_mode:
-                    # Redis에서 최신 이미지 바이너리 가져오기
-                    frame_data = self.redis_binary.get(self.stream_key)
-                    
-                    if frame_data:
-                        try:
-                            # 바이트 데이터를 numpy 배열로 변환 후 디코딩
-                            np_arr = np.frombuffer(frame_data, np.uint8)
-                            frame = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
-                        except Exception as e:
-                            print(f"[WARN] Frame decode failed: {e}")
-                            continue
-                    else:
-                        # 이미지가 아직 안 들어오면 CPU 과부하 방지를 위해 짧게 대기
-                        time.sleep(0.01)
-                        continue
-                else:
-                    # 로컬 웹캠 읽기
-                    ret, frame = cap.read()
-                    if not ret:
-                        print("[Camera] Read failed (End of stream or error).")
-                        break
+                    if consecutive_read_failures >= MAX_READ_FAILURES:
+                        # 카메라 재초기화 시도
+                        print(f"[Runner] {MAX_READ_FAILURES}회 연속 실패! 카메라 재초기화 시도...")
+                        sys.stdout.flush()
+                        cap.release()
+                        time.sleep(0.5)  # 하드웨어 해제 대기
 
-                if frame is None:
+                        reinit_success = False
+                        for cam_idx in camera_indices:
+                            print(f"[Runner] Re-init: trying camera index {cam_idx}...")
+                            sys.stdout.flush()
+                            cap = cv2.VideoCapture(cam_idx)
+                            if cap.isOpened():
+                                test_ret, _ = cap.read()
+                                if test_ret:
+                                    print(f"[Runner] Re-init SUCCESS with index {cam_idx}!")
+                                    self.camera_index = cam_idx
+                                    reinit_success = True
+                                    break
+                                else:
+                                    cap.release()
+                            else:
+                                cap.release()
+
+                        if not reinit_success:
+                            print("[Runner] 카메라 재초기화 실패! 루프 종료.")
+                            sys.stdout.flush()
+                            break
+
+                        consecutive_read_failures = 0
+
+                    time.sleep(0.1)
                     continue
 
-                # [Step 2] 이미지 전처리
-                frame = cv2.flip(frame, 1)  # 거울 모드 (좌우 반전)
-                h, w = frame.shape[:2]
-                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                consecutive_read_failures = 0  # 성공 시 카운터 리셋
 
-                # [Step 3] MediaPipe 추론
+                h, w = frame.shape[:2]
+
+                # MediaPipe 처리 (원본 프레임 사용 - 좌우 정확도 보장)
+                # 주의: cv2.flip을 MediaPipe 전에 적용하면 좌우 랜드마크가 뒤바뀜
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 results = pose.process(rgb)
 
-                # 기본값 설정
-                left_emg, right_emg, accuracy = 0, 0, 80
+                left_emg, right_emg, accuracy = 0, 0, 80  # 기본값
                 phase = "UNKNOWN"
 
-                # [Step 4] 랜드마크 분석 및 운동 로직
                 if results.pose_landmarks:
-                    # 좌표 추출 (픽셀 좌표 & 정규화 좌표)
-                    landmarks = [[lm.x * w, lm.y * h, lm.z * w] for lm in results.pose_landmarks.landmark]
-                    landmarks_norm = [[lm.x, lm.y, lm.z] for lm in results.pose_landmarks.landmark]
+                    # 픽셀 좌표 (오류 검출, Phase 추론용)
+                    landmarks = [
+                        [lm.x * w, lm.y * h, lm.z * w]
+                        for lm in results.pose_landmarks.landmark
+                    ]
+                    # 정규화 좌표 (EMG 예측용 - 학습 데이터 스케일과 일치)
+                    landmarks_norm = [
+                        [lm.x, lm.y, lm.z]
+                        for lm in results.pose_landmarks.landmark
+                    ]
 
-                    # 세부 분석 메서드 호출 (기존 메서드 활용)
-                    # (EMG 예측, Phase 추론, 정확도 계산, Rep 카운팅 등)
                     left_emg, right_emg, accuracy, phase = self.process_frame(landmarks, landmarks_norm, w, h)
 
-                    # 피크값 업데이트 (Rep 진행 중일 때만)
+                    # 평균 EMG (피크 계산용)
+                    avg_emg = (left_emg + right_emg) // 2
+
+                    # 피크값 업데이트
                     if self.rep_in_progress:
-                        avg_emg = (left_emg + right_emg) // 2
                         self.set_data.update_peak(avg_emg, accuracy)
-                    
-                    # 세션 전체 데이터 누적 (평균 계산용)
-                    self.session_data.add_frame_data((left_emg + right_emg)//2, accuracy)
 
-                    # 스켈레톤 그리기
-                    self._draw_body_skeleton(frame, results.pose_landmarks, w, h)
+                    # 세션 데이터 누적
+                    self.session_data.add_frame_data(avg_emg, accuracy)
 
-                # [Step 5] 정보 오버레이 그리기 (점수, 그래프 등)
+                # 디스플레이용 좌우 반전 (거울 모드 - MediaPipe 처리 후 적용)
+                frame = cv2.flip(frame, 1)
+
+                if results.pose_landmarks:
+                    # 스켈레톤 그리기 (반전된 프레임 위에 좌표도 반전하여 표시)
+                    self._draw_body_skeleton(frame, results.pose_landmarks, w, h, mirrored=True)
+
+                # 오버레이 그리기 (프레임에 정보 표시)
                 self._draw_overlay(frame, left_emg, right_emg, accuracy, phase)
 
-                # [Step 6] 결과 전송 (FPS 제어)
+                # 시간 기반 FPS 제어로 프론트엔드 전송
                 current_time = time.time()
                 if current_time - last_send_time >= FRAME_SEND_INTERVAL:
-                    # 메인 루프 지연 방지를 위해 쓰레드로 전송
+                    # per-set rep_count 전송 (세트 내 완료된 횟수)
+                    per_set_reps = len(self.set_data.reps)
+                    current_set = self.session_data.total_sets + 1
+
+                    # 거울 모드 보정: 화면이 좌우 반전되므로 사용자 시점에서
+                    # 화면 왼쪽=실제 오른쪽, 화면 오른쪽=실제 왼쪽 → L/R EMG 교환
                     threading.Thread(
                         target=self.send_to_frontend,
-                        args=(left_emg, right_emg, accuracy, self.session_data.total_reps,
-                              self.session_data.total_sets + 1, frame, phase),
+                        args=(right_emg, left_emg, accuracy, per_set_reps,
+                              current_set, frame, phase),
                         daemon=True
                     ).start()
                     last_send_time = current_time
 
+                    # 전송 후 pending 세트 완료 처리 (프론트가 target/target 상태를 볼 수 있도록)
+                    if self._pending_set_complete:
+                        self._pending_set_complete = False
+                        self.on_set_complete()
+
                 frame_count += 1
 
-                # [Step 7] 상태 로그 출력 (5초마다)
+                # 5초마다 상태 로그 출력
                 if current_time - last_log_time >= 5.0:
-                    pose_status = "YES" if results.pose_landmarks else "NO"
-                    print(f"[Loop] Frame #{frame_count} | Pose: {pose_status} | "
-                          f"EMG: L={left_emg} R={right_emg} | Acc: {accuracy} | Phase: {phase}")
+                    pose_detected = "YES" if results.pose_landmarks else "NO"
+                    error_str = ""
+                    if self.last_error_result:
+                        error_str = " | Errors: " + ", ".join(
+                            f"{k}={v:.2f}" for k, v in self.last_error_result.items()
+                        )
+                    print(f"[Loop] Frame #{frame_count} | Pose: {pose_detected} | "
+                          f"EMG: L={left_emg} R={right_emg} | Acc: {accuracy} | "
+                          f"Phase: {phase}{error_str}")
                     sys.stdout.flush()
                     last_log_time = current_time
 
-                # CPU 점유율 조절
-                time.sleep(0.005)
+                # CPU 과부하 방지 (추론 루프 조절)
+                time.sleep(0.01)
 
-        except KeyboardInterrupt:
-            print("\n[Runner] Interrupted by user.")
         except Exception as e:
-            print(f"[ERROR] Main loop error: {e}")
+            print(f"[ERROR] Main loop exception: {e}")
             import traceback
             traceback.print_exc()
+            sys.stdout.flush()
+
         finally:
             self.is_running = False
-            if cap:
-                cap.release()
+            cap.release()
             pose.close()
-            
-            # 게임 종료 처리 (백엔드 전송)
+
+            # 게임 종료 처리
             print("\n[Session End] Sending summary to backend...")
+            sys.stdout.flush()
             self.send_session_end()
 
     def _draw_overlay(self, frame, left_emg: int, right_emg: int, accuracy: int, phase: str):
-        """화면 오버레이"""
-        h, w = frame.shape[:2]
-        avg_emg = (left_emg + right_emg) // 2
+        """화면 오버레이 (시연용: 클린 영상 - 텍스트/바 제거)"""
+        pass
 
-        # 상단 정보 바
-        cv2.rectangle(frame, (0, 0), (w, 100), (0, 0, 0), -1)
-
-        # Phase
-        phase_color = {
-            "READY": (0, 255, 0),
-            "DOWN": (255, 255, 0),
-            "BOTTOM": (0, 0, 255),
-            "UP": (255, 165, 0),
-        }.get(phase, (128, 128, 128))
-        cv2.putText(frame, f"Phase: {phase}", (10, 30),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, phase_color, 2)
-
-        # Rep/Set 카운트
-        current_reps = len(self.set_data.reps)
-        if self.rep_in_progress:
-            current_reps += 1
-        cv2.putText(frame, f"Rep: {current_reps}/{REPS_PER_SET}", (10, 60),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-        cv2.putText(frame, f"Set: {self.session_data.total_sets + 1}", (150, 60),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-
-        # EMG / Accuracy 텍스트 (좌/우 EMG 표시)
-        cv2.putText(frame, f"EMG L:{left_emg} R:{right_emg}", (10, 90),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
-        cv2.putText(frame, f"Accuracy: {accuracy}", (220, 90),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-
-        # EMG 막대 (평균값 사용)
-        bar_width = int((w - 40) * avg_emg / 100)
-        cv2.rectangle(frame, (20, h - 60), (20 + bar_width, h - 40), (0, 255, 255), -1)
-        cv2.rectangle(frame, (20, h - 60), (w - 20, h - 40), (100, 100, 100), 2)
-        cv2.putText(frame, "EMG", (w - 80, h - 45),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
-
-        # Accuracy 막대
-        bar_width = int((w - 40) * accuracy / 100)
-        cv2.rectangle(frame, (20, h - 30), (20 + bar_width, h - 10), (0, 255, 0), -1)
-        cv2.rectangle(frame, (20, h - 30), (w - 20, h - 10), (100, 100, 100), 2)
-        cv2.putText(frame, "ACC", (w - 80, h - 15),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
-
-        # 현재 Rep 피크값 표시 (진행 중일 때)
-        if self.rep_in_progress and self.set_data.current_rep:
-            rep = self.set_data.current_rep
-            cv2.putText(frame, f"Peak EMG: {rep.max_emg} | Peak Acc: {rep.max_accuracy}",
-                        (380, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 200, 100), 2)
-
-    def _draw_body_skeleton(self, frame, pose_landmarks, img_w: int, img_h: int):
+    def _draw_body_skeleton(self, frame, pose_landmarks, img_w: int, img_h: int, mirrored: bool = False):
         """
-        얼굴 랜드마크 제외하고 몸체 스켈레톤만 그리기
-        (realtime_lower_motion.py 방식과 동일)
+        운동 유형에 따라 다른 스켈레톤 표시:
+        - squat, side_lunge: 하체 중심 (엉덩이, 무릎, 발목, 발)
+        - dumbbell_curl: 상체 중심 (어깨, 팔꿈치, 손목, 엉덩이 연결)
 
-        하체 중심 관절만 표시:
-        - 어깨 (연결선 참조용)
-        - 엉덩이, 무릎, 발목, 발
+        Args:
+            mirrored: True면 프레임이 좌우 반전된 상태이므로 x좌표를 반전하여 표시
         """
         if pose_landmarks is None:
             return
 
         landmarks = pose_landmarks.landmark
 
-        # 관절 인덱스 (realtime_lower_motion.py와 동일)
-        MP_JOINTS = {
-            'L_Hip': 23, 'R_Hip': 24,
-            'L_Knee': 25, 'R_Knee': 26,
-            'L_Ankle': 27, 'R_Ankle': 28,
-            'L_Foot': 31, 'R_Foot': 32,
-            'L_Shoulder': 11, 'R_Shoulder': 12,
-        }
+        # 운동 유형에 따른 관절 및 연결선 정의
+        if self.exercise_type == "dumbbell_curl":
+            # 상체 중심 스켈레톤 (덤벨컬)
+            MP_JOINTS = {
+                'L_Shoulder': 11, 'R_Shoulder': 12,
+                'L_Elbow': 13, 'R_Elbow': 14,
+                'L_Wrist': 15, 'R_Wrist': 16,
+                'L_Hip': 23, 'R_Hip': 24,
+            }
+            SKELETON_CONNECTIONS = [
+                ('L_Shoulder', 'R_Shoulder'),
+                ('L_Shoulder', 'L_Elbow'), ('R_Shoulder', 'R_Elbow'),
+                ('L_Elbow', 'L_Wrist'), ('R_Elbow', 'R_Wrist'),
+                ('L_Shoulder', 'L_Hip'), ('R_Shoulder', 'R_Hip'),
+            ]
+            EXCLUDED_JOINTS = []  # 모든 관절 표시
+        else:
+            # 하체 중심 스켈레톤 (스쿼트, 사이드런지)
+            MP_JOINTS = {
+                'L_Hip': 23, 'R_Hip': 24,
+                'L_Knee': 25, 'R_Knee': 26,
+                'L_Ankle': 27, 'R_Ankle': 28,
+                'L_Foot': 31, 'R_Foot': 32,
+                'L_Shoulder': 11, 'R_Shoulder': 12,
+            }
+            SKELETON_CONNECTIONS = [
+                ('L_Hip', 'R_Hip'),
+                ('L_Hip', 'L_Knee'), ('R_Hip', 'R_Knee'),
+                ('L_Knee', 'L_Ankle'), ('R_Knee', 'R_Ankle'),
+                ('L_Ankle', 'L_Foot'), ('R_Ankle', 'R_Foot'),
+            ]
+            EXCLUDED_JOINTS = ['L_Shoulder', 'R_Shoulder']  # 어깨 점 제외
 
-        # 스켈레톤 연결선 (realtime_lower_motion.py와 동일)
-        SKELETON_CONNECTIONS = [
-            ('L_Hip', 'R_Hip'),
-            ('L_Hip', 'L_Knee'), ('R_Hip', 'R_Knee'),
-            ('L_Knee', 'L_Ankle'), ('R_Knee', 'R_Ankle'),
-            ('L_Ankle', 'L_Foot'), ('R_Ankle', 'R_Foot'),
-        ]
-
-        # 관절 좌표 추출
+        # 관절 좌표 추출 (mirrored면 x좌표 반전)
         joints = {}
         for name, idx in MP_JOINTS.items():
             if idx < len(landmarks):
                 lm = landmarks[idx]
-                joints[name] = (lm.x, lm.y)
+                x = 1.0 - lm.x if mirrored else lm.x
+                joints[name] = (x, lm.y)
 
         # 연결선 그리기 (cyan/yellow 색상)
         for j1, j2 in SKELETON_CONNECTIONS:
@@ -988,9 +1099,9 @@ class RealtimeExerciseRunner:
                 pt2 = (int(joints[j2][0] * img_w), int(joints[j2][1] * img_h))
                 cv2.line(frame, pt1, pt2, (255, 255, 0), 2)
 
-        # 관절점 그리기 (어깨 제외, 녹색)
+        # 관절점 그리기 (녹색)
         for name, pos in joints.items():
-            if name in ['L_Shoulder', 'R_Shoulder']:
+            if name in EXCLUDED_JOINTS:
                 continue
             pt = (int(pos[0] * img_w), int(pos[1] * img_h))
             cv2.circle(frame, pt, 5, (0, 255, 0), -1)
@@ -1002,35 +1113,23 @@ class RealtimeExerciseRunner:
 
 def main():
     parser = argparse.ArgumentParser(description="Fit-Boss Realtime Exercise Runner")
-    
-    # 운동 종류
     parser.add_argument("--exercise", "-e", type=str, default="squat",
                         choices=["squat", "dumbbell_curl", "side_lunge"],
                         help="운동 종류 (default: squat)")
-    
-    # 사용자 ID
     parser.add_argument("--user_id", "-u", type=int, default=1,
                         help="사용자 ID (default: 1)")
-    
-    # 세션 ID (없으면 자동 생성)
     parser.add_argument("--session_id", "-s", type=str, default=None,
                         help="세션 ID (default: auto-generate)")
-    
-    # [수정됨] 카메라 소스 (문자열 허용: '0', '1' 또는 'redis')
-    parser.add_argument("--camera", "-c", type=str, default="0",
-                        help="카메라 소스: '0'(로컬웹캠) 또는 'redis'(서버스트림)")
-    
-    # 기본 데미지 (옵션)
+    parser.add_argument("--camera", "-c", type=int, default=0,
+                        help="카메라 인덱스 (default: 0)")
     parser.add_argument("--base_damage", "-d", type=int, default=None,
                         help=f"기본 데미지 (default: {BASE_DAMAGE})")
-    
-    # [추가됨] 목표 횟수 (unrecognized arguments 에러 방지)
-    parser.add_argument("--target_reps", type=int, default=3,
-                        help="세트 당 목표 횟수 (default: 3)")
+    parser.add_argument("--target_reps", "-r", type=int, default=REPS_PER_SET,
+                        help=f"1세트당 목표 횟수 (default: {REPS_PER_SET})")
 
     args = parser.parse_args()
 
-    # 기본 데미지 설정 덮어쓰기
+    # 기본 데미지 오버라이드
     if args.base_damage:
         import config
         config.BASE_DAMAGE = args.base_damage
@@ -1039,16 +1138,17 @@ def main():
     # 세션 ID 자동 생성
     session_id = args.session_id or f"session_{int(time.time())}"
 
-    # Runner 인스턴스 생성 및 실행
+    # 실행
     runner = RealtimeExerciseRunner(
         exercise_type=args.exercise,
         user_id=args.user_id,
         session_id=session_id,
-        camera_source=args.camera,   # 문자열 그대로 전달
-        target_reps=args.target_reps # 목표 횟수 전달
+        camera_index=args.camera,
+        target_reps=args.target_reps,
     )
 
     runner.run()
+
 
 if __name__ == "__main__":
     main()

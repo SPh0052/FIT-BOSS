@@ -220,6 +220,9 @@ class BaseEMGPredictor(ABC):
             return (features - self.feature_mean) / self.feature_std
         return features
 
+    # 디버그 카운터
+    _debug_count = 0
+
     def predict(self, joints: Dict[str, np.ndarray]) -> Tuple[int, int]:
         """
         근활성도 예측
@@ -250,7 +253,16 @@ class BaseEMGPredictor(ABC):
             pred = self.model(seq_tensor)
             output = pred[0, -1, :].cpu().numpy()
 
-        return self.get_target_emg(output)
+        left_emg, right_emg = self.get_target_emg(output)
+
+        # [DEBUG] 첫 5회 및 이후 50회마다 출력
+        BaseEMGPredictor._debug_count += 1
+        if BaseEMGPredictor._debug_count <= 5 or BaseEMGPredictor._debug_count % 50 == 0:
+            print(f"[EMG DEBUG #{BaseEMGPredictor._debug_count}] "
+                  f"raw_output={output[:4] if len(output) >= 4 else output}, "
+                  f"L={left_emg}, R={right_emg}")
+
+        return left_emg, right_emg
 
     def reset(self):
         """버퍼 초기화"""
