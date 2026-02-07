@@ -649,6 +649,10 @@ const connectWebSocket = () => {
 
   ws.onopen = () => {
     console.log("WebSocket Connected");
+    // [New] 연결 성공 시 프레임 전송 루프 시작
+    if (useRealData.value) {
+      startFrameSendingLoop();
+    }
   };
 
   ws.onmessage = (event) => {
@@ -715,6 +719,7 @@ const connectWebSocket = () => {
 
   ws.onclose = () => {
     console.log("WebSocket Disconnected. Reconnecting in 3s...");
+    stopFrameSendingLoop(); // 연결 끊기면 전송 중지
     setTimeout(() => {
       if (useRealData.value) connectWebSocket();
     }, 3000);
@@ -723,6 +728,52 @@ const connectWebSocket = () => {
   ws.onerror = (err) => {
     console.error("WebSocket Error:", err);
   };
+};
+
+// ============================================================
+// [New] 프레임 전송 로직 (Frontend -> Backend)
+// ============================================================
+let frameSendingInterval = null;
+const FRAME_SEND_FPS = 15; // 초당 15프레임 전송 (네트워크 부하 고려)
+
+const startFrameSendingLoop = () => {
+  if (frameSendingInterval) clearInterval(frameSendingInterval);
+  
+  // Canvas 생성 (화면에 보이지 않음)
+  const captureCanvas = document.createElement('canvas');
+  captureCanvas.width = 640;  // 전송 해상도 (AI 모델 입력 크기에 맞춤)
+  captureCanvas.height = 360; 
+  const ctx = captureCanvas.getContext('2d', { alpha: false });
+
+  frameSendingInterval = setInterval(() => {
+    if (!videoElement.value || !socket.value || socket.value.readyState !== WebSocket.OPEN) return;
+    
+    // 비디오 프레임 캡처
+    try {
+        ctx.drawImage(videoElement.value, 0, 0, captureCanvas.width, captureCanvas.height);
+        // JPEG 압축 (0.7 퀄리티)
+        const base64Data = captureCanvas.toDataURL('image/jpeg', 0.7);
+        // "data:image/jpeg;base64," 헤더 제거
+        const rawBase64 = base64Data.split(',')[1];
+        
+        socket.value.send(JSON.stringify({
+            type: "FRAME",
+            image: rawBase64
+        }));
+    } catch (err) {
+        console.warn("[FrameSend] Capture error:", err);
+    }
+  }, 1000 / FRAME_SEND_FPS);
+  
+  console.log(`[FrameSend] Started sending frames at ${FRAME_SEND_FPS} FPS`);
+};
+
+const stopFrameSendingLoop = () => {
+  if (frameSendingInterval) {
+    clearInterval(frameSendingInterval);
+    frameSendingInterval = null;
+    console.log("[FrameSend] Stopped sending frames");
+  }
 };
 
 // Throttled 데이터 처리 (Vue 반응형 업데이트 최적화)
@@ -1142,6 +1193,7 @@ const handleExit = async () => {
     socket.value.onclose = null;
     socket.value.close();
   }
+  stopFrameSendingLoop(); // [New] 프레임 전송 중지
 
   router.push("/lobby");
 };
@@ -1201,12 +1253,10 @@ onUnmounted(async () => {
   if (intervalId.value) clearInterval(intervalId.value);
   if (timerInterval.value) clearInterval(timerInterval.value);
   if (socket.value) {
-    // WebSocket 이벤트 핸들러 정리 후 닫기
-    socket.value.onclose = null;
-    socket.value.onerror = null;
     socket.value.onmessage = null;
     socket.value.close();
   }
+  stopFrameSendingLoop(); // [New] 프레임 전송 중지
 
   // Canvas 및 Image 객체 정리
   frameImage = null;
