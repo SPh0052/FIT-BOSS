@@ -38,17 +38,11 @@ from typing import Optional, Dict, List, Tuple, Any
 from dataclasses import dataclass, field
 from datetime import datetime
 from collections import deque
+
 import requests
 import redis
-import mediapipe as mp
-try:
-    # 1순위 시도: 일반적인 방식
-    from mediapipe import solutions
-except ImportError:
-    # 2순위 시도: 경로 에러 시 강제 경로 지정 (지금 상황 해결책)
-    import mediapipe.python.solutions as solutions
-print(f"[DEBUG] Protobuf Implementation: {os.environ.get('PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION')}")
-print(f"[DEBUG] Mediapipe solutions: {hasattr(mp, 'solutions')}")
+
+
 # ============================================================
 # 프레임 전송 설정 (Redis Direct Write - 화질 복구)
 # ============================================================
@@ -769,7 +763,8 @@ class RealtimeExerciseRunner:
         # B. MediaPipe 모델 초기화
         # --------------------------------------------------------
         print("[MediaPipe] Initializing pose model...")
-        mp_pose = solutions.pose
+        import mediapipe as mp
+        mp_pose = mp.solutions.pose
         pose = mp_pose.Pose(
             static_image_mode=False,
             model_complexity=1,
