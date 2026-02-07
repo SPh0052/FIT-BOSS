@@ -38,7 +38,7 @@ from typing import Optional, Dict, List, Tuple, Any
 from dataclasses import dataclass, field
 from datetime import datetime
 from collections import deque
-
+import mediapipe as mp
 import requests
 import redis
 
@@ -764,7 +764,6 @@ class RealtimeExerciseRunner:
         # B. MediaPipe 모델 초기화
         # --------------------------------------------------------
         print("[MediaPipe] Initializing pose model...")
-        import mediapipe as mp
         mp_pose = mp.solutions.pose
         pose = mp_pose.Pose(
             static_image_mode=False,
