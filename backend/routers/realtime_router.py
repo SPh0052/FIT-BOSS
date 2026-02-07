@@ -389,30 +389,34 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
             except Exception as e:
                 print(f"[WebSocket] Keepalive error: {e}")
         # ============================================================
-        # [신규] Task 5: 프론트엔드로부터 영상 프레임 수신 및 Redis 저장
+        # [수정] Task 5: 프론트엔드로부터 영상 프레임 수신 및 Redis 저장
         # ============================================================
         async def receiver():
             try:
                 while True:
-                    # 프론트엔드에서 보낸 JSON 데이터 수신
-                    message = await websocket.receive_json()
+                    # 1. 프론트엔드에서 보낸 JSON 데이터 수신
+                    # (receive_text 대신 receive_json 사용)
+                    data = await websocket.receive_json()
                     
-                    # 2. 만약 보낸 데이터가 영상 프레임(FRAME)이라면
-            if data.get("type") == "FRAME":
-                image_data = data.get("image")
-                if image_data:
-                    # 3. AI가 읽을 수 있도록 Redis에 '직접' 넣어줌 (이게 핵심!)
-                    # AI는 이 키(exercise:stream:1)를 실시간으로 감시하고 있습니다.
-                    await redis_client.set(
-                        f"exercise:stream:{user_id}", 
-                        image_data, 
-                        ex=5  # 5초 뒤 자동 삭제 (메모리 관리)
-                    )
+                    # 2. 데이터 타입 확인 (영상 프레임인 경우)
+                    if data.get("type") == "FRAME":
+                        image_data = data.get("image")
+                        if image_data:
+                            # AI 프로세스가 읽을 수 있도록 Redis에 저장
+                            # 키: exercise:stream:{user_id}
+                            # ex=5: 5초 뒤 자동 삭제 (메모리 관리)
+                            await realtime_service.redis.set(
+                                f"exercise:stream:{user_id}", 
+                                image_data, 
+                                ex=5
+                            )
                     
-                    # 클라이언트에서 오는 다른 요청이 있다면 여기서 처리 가능
+                    # (필요시) 다른 메시지 처리 로직 추가 가능
+                    
             except WebSocketDisconnect:
                 print(f"[WebSocket] Receiver: User {user_id} disconnected")
             except Exception as e:
+                # JSON 디코딩 에러 등 예외 처리
                 print(f"[WebSocket] Receiver error: {e}")
         # 모든 태스크 시작
         frame_task = asyncio.create_task(frame_poller())
