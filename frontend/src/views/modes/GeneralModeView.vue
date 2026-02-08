@@ -7,11 +7,11 @@
       :class="{ 'hidden': !hasAIFrame && !useRealData }"
     ></canvas>
 
-    <!-- 2. 로컬 웹캠 피드 (폴백 모드일 때만) -->
+    <!-- 2. 로컬 웹캠 피드 (AI 프레임 도착 전까지 표시, 도착 후 숨김) -->
     <video
       ref="videoElement"
       class="webcam-feed"
-      :class="{ 'hidden': useRealData }"
+      :class="{ 'hidden': hasAIFrame }"
       autoplay
       playsinline
       muted
@@ -1380,7 +1380,8 @@ onUnmounted(async () => {
   width: 100%;
   height: 100%;
   z-index: 1;
-  background-color: #000;
+  /* [Fix] 배경 투명: AI 프레임이 없을 때 뒤의 웹캠이 보이도록 */
+  background-color: transparent;
 }
 
 /* Webcam Background (폴백용) */
