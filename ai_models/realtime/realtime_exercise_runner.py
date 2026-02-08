@@ -245,16 +245,20 @@ class RealtimeExerciseRunner:
         self.set_data = SetData()
         self.session_data = SessionData()
 
-        # Redis 클라이언트 (문자열 데이터 전송용 - JSON 등)
-        self.redis_client = redis.Redis(
-            host=REDIS_HOST, port=REDIS_PORT, decode_responses=True
+        # [Fix] Redis ConnectionPool 명시 설정 — 다수 데몬 스레드가 동시 접근하므로
+        # max_connections로 커넥션 수 제한, 재사용 보장
+        self._redis_pool = redis.ConnectionPool(
+            host=REDIS_HOST, port=REDIS_PORT,
+            decode_responses=True, max_connections=10,
         )
+        self.redis_client = redis.Redis(connection_pool=self._redis_pool)
 
-        # [추가] Redis 바이너리 클라이언트 (이미지 수신용 - 디코딩 안 함)
-        # host='127.0.0.1' (Docker 내부에서는 localhost 사용)
-        self.redis_binary = redis.Redis(
-            host=REDIS_HOST, port=REDIS_PORT, decode_responses=False
+        # [Fix] 바이너리 클라이언트도 별도 ConnectionPool 사용
+        self._redis_binary_pool = redis.ConnectionPool(
+            host=REDIS_HOST, port=REDIS_PORT,
+            decode_responses=False, max_connections=5,
         )
+        self.redis_binary = redis.Redis(connection_pool=self._redis_binary_pool)
 
         # 상태 추적
         self.prev_phase = "UNKNOWN"
@@ -1020,6 +1024,7 @@ class RealtimeExerciseRunner:
 
         try:
             while self.is_running:
+              try:
                 frame = None
 
                 # [Step 1] 프레임 획득 (Redis 또는 Webcam)
@@ -1191,6 +1196,9 @@ class RealtimeExerciseRunner:
 
                     # 거울 모드 보정: 화면이 좌우 반전되므로 사용자 시점에서
                     # 화면 왼쪽=실제 오른쪽, 화면 오른쪽=실제 왼쪽 → L/R EMG 교환
+                    # [Fix] frame.copy()로 복사본 전달 — 메인 루프가 frame을
+                    # 다음 반복에서 덮어쓰기 전에 스레드가 인코딩을 완료하도록 보장
+                    frame_snapshot = frame.copy()
                     threading.Thread(
                         target=self.send_to_frontend,
                         args=(
@@ -1199,7 +1207,7 @@ class RealtimeExerciseRunner:
                             accuracy,
                             per_set_reps,
                             current_set,
-                            frame,
+                            frame_snapshot,
                             phase,
                         ),
                         daemon=True,
@@ -1207,9 +1215,14 @@ class RealtimeExerciseRunner:
                     last_send_time = current_time
 
                     # 전송 후 pending 세트 완료 처리 (프론트가 target/target 상태를 볼 수 있도록)
+                    # [Fix] on_set_complete() 내부의 redis.publish()가 동기 블로킹이므로
+                    # 백그라운드 스레드에서 실행하여 메인 추론 루프 지연 방지
                     if self._pending_set_complete:
                         self._pending_set_complete = False
-                        self.on_set_complete()
+                        threading.Thread(
+                            target=self.on_set_complete,
+                            daemon=True,
+                        ).start()
 
                 frame_count += 1
 
@@ -1231,6 +1244,17 @@ class RealtimeExerciseRunner:
 
                 # CPU 과부하 방지 (추론 루프 조절)
                 time.sleep(0.01)
+
+              except Exception as frame_err:
+                # [Fix] 개별 프레임 에러 → 해당 프레임만 스킵, 루프 계속
+                if not hasattr(self, '_frame_error_count'):
+                    self._frame_error_count = 0
+                self._frame_error_count += 1
+                if self._frame_error_count <= 5:
+                    print(f"[WARN] Frame processing error #{self._frame_error_count}: "
+                          f"{type(frame_err).__name__}: {frame_err}")
+                    sys.stdout.flush()
+                continue
 
         except Exception as e:
             print(f"[ERROR] Main loop exception: {e}")

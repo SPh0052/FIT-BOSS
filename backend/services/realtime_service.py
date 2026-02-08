@@ -408,16 +408,28 @@ class RealtimeExerciseService:
         """
         [영상 트랙] 최신 프레임 조회 후 즉시 삭제 (큐 쌓임 방지)
 
-        - 프레임을 가져온 즉시 삭제하여 지연 누적 방지
-        - GET + DEL 방식 (Redis 6.2 미만 호환)
+        - GETDEL 원자적 연산으로 레이스 컨디션 방지
+        - Redis 6.2+ 필요 (GETDEL 지원)
+        - 폴백: Redis 6.2 미만이면 GET+DEL 방식
         """
         key = self._get_frame_key(user_id)
         try:
-            data = await self.redis.get(key)
+            # [Fix] GETDEL 원자적 연산 — GET과 DELETE 사이 레이스 컨디션 제거
+            data = await self.redis.getdel(key)
             if data:
-                await self.redis.delete(key)
                 return json.loads(data)
             return None
+        except AttributeError:
+            # Redis 6.2 미만: getdel 미지원 → 폴백
+            try:
+                data = await self.redis.get(key)
+                if data:
+                    await self.redis.delete(key)
+                    return json.loads(data)
+                return None
+            except Exception as e:
+                print(f"[RealtimeService] get_and_delete_latest_frame fallback error: {e}")
+                return None
         except Exception as e:
             print(f"[RealtimeService] get_and_delete_latest_frame error: {e}")
             return None

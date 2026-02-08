@@ -139,37 +139,52 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
             nonlocal last_data_index
             frame_count = 0
             poll_count = 0
+            consecutive_errors = 0  # [Fix] 지수 백오프용 연속 에러 카운터
             try:
                 while True:
-                    # Redis에서 최신 프레임 가져오기 (가져온 후 삭제)
-                    frame_data = await realtime_service.get_and_delete_latest_frame(user_id)
-                    poll_count += 1
+                    try:
+                        # Redis에서 최신 프레임 가져오기 (가져온 후 삭제)
+                        frame_data = await realtime_service.get_and_delete_latest_frame(user_id)
+                        poll_count += 1
+                        consecutive_errors = 0  # 성공 → 에러 카운터 리셋
 
-                    if frame_data:
-                        frame_count += 1
-                        frame_str = frame_data.get("frame")
-                        frame_len = len(frame_str) if frame_str else 0
+                        if frame_data:
+                            frame_count += 1
+                            frame_str = frame_data.get("frame")
+                            frame_len = len(frame_str) if frame_str else 0
 
-                        # 프레임만 별도 전송 (데이터와 분리)
-                        await websocket.send_json({
-                            "type": "FRAME",
-                            "frame": frame_str,
-                            "timestamp": frame_data.get("timestamp")
-                        })
+                            # 프레임만 별도 전송 (데이터와 분리)
+                            await websocket.send_json({
+                                "type": "FRAME",
+                                "frame": frame_str,
+                                "timestamp": frame_data.get("timestamp")
+                            })
 
-                        if frame_count == 1:
-                            print(f"[WebSocket] First frame sent to user {user_id} (base64 len={frame_len})")
-                        if frame_count % 100 == 0:
-                            print(f"[WebSocket] Sent {frame_count} frames to user {user_id}")
-                    else:
-                        # 10초마다 프레임 없음 진단 로그
-                        if poll_count % 300 == 0:
-                            # Redis에 프레임 키가 존재하는지 직접 확인
-                            key = f"exercise:frame:{user_id}"
-                            exists = await realtime_service.redis.exists(key)
-                            print(f"[DEBUG frame_poller] Polling Redis Key: '{key}' exists={exists}")
-                            print(f"[WebSocket] Frame poller: {frame_count} frames sent in {poll_count} polls. "
-                                  f"Redis key '{key}' exists={exists}")
+                            if frame_count == 1:
+                                print(f"[WebSocket] First frame sent to user {user_id} (base64 len={frame_len})")
+                            if frame_count % 100 == 0:
+                                print(f"[WebSocket] Sent {frame_count} frames to user {user_id}")
+                        else:
+                            # 10초마다 프레임 없음 진단 로그
+                            if poll_count % 300 == 0:
+                                # Redis에 프레임 키가 존재하는지 직접 확인
+                                key = f"exercise:frame:{user_id}"
+                                exists = await realtime_service.redis.exists(key)
+                                print(f"[DEBUG frame_poller] Polling Redis Key: '{key}' exists={exists}")
+                                print(f"[WebSocket] Frame poller: {frame_count} frames sent in {poll_count} polls. "
+                                      f"Redis key '{key}' exists={exists}")
+
+                    except asyncio.CancelledError:
+                        raise  # CancelledError는 상위로 전파
+                    except Exception as poll_err:
+                        # [Fix] 지수 백오프: 연속 에러 시 대기 시간 증가 (최대 5초)
+                        consecutive_errors += 1
+                        backoff = min(FRAME_POLL_INTERVAL * (2 ** consecutive_errors), 5.0)
+                        if consecutive_errors <= 5:
+                            print(f"[frame_poller] Redis error #{consecutive_errors}: "
+                                  f"{type(poll_err).__name__}: {poll_err} (backoff={backoff:.2f}s)")
+                        await asyncio.sleep(backoff)
+                        continue
 
                     await asyncio.sleep(FRAME_POLL_INTERVAL)
 
@@ -189,6 +204,7 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
             cached_session_id = None  # 세션 ID 캐시 (Redis active_session 없어도 동작)
             poll_loop_count = 0  # [DEBUG] 폴링 루프 카운터
             no_data_streak = 0  # 데이터 없는 연속 폴링 횟수
+            consecutive_errors = 0  # [Fix] 지수 백오프용 연속 에러 카운터
 
             # [상태 추적] Rep/Set 변화 감지용 (초기값 -1로 설정하여 0부터 감지)
             last_rep_count = -1
@@ -196,6 +212,7 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
 
             try:
                 while True:
+                  try:
                     poll_loop_count += 1
                     session_id = cached_session_id
 
@@ -347,7 +364,21 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                         else:
                             no_data_streak += 1  # 데이터 없음 → 카운터 증가
 
-                    await asyncio.sleep(DATA_POLL_INTERVAL)
+                    consecutive_errors = 0  # 성공 → 에러 카운터 리셋
+
+                  except asyncio.CancelledError:
+                    raise  # CancelledError는 상위로 전파
+                  except Exception as poll_err:
+                    # [Fix] 지수 백오프: 연속 에러 시 대기 시간 증가 (최대 5초)
+                    consecutive_errors += 1
+                    backoff = min(DATA_POLL_INTERVAL * (2 ** consecutive_errors), 5.0)
+                    if consecutive_errors <= 5:
+                        print(f"[data_poller] Redis error #{consecutive_errors}: "
+                              f"{type(poll_err).__name__}: {poll_err} (backoff={backoff:.2f}s)")
+                    await asyncio.sleep(backoff)
+                    continue
+
+                  await asyncio.sleep(DATA_POLL_INTERVAL)
 
             except asyncio.CancelledError:
                 print(f"[WebSocket] Data poller cancelled for user {user_id}")
