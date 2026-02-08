@@ -1206,10 +1206,13 @@ onMounted(async () => {
   // Canvas 렌더링용 Image 객체 초기화 (markRaw로 Vue 반응형 제외)
   frameImage = markRaw(new Image());
 
-  // AI 모드: 웹캠은 AI가 사용, 프론트는 AI 프레임만 수신
-  // 폴백 모드: 로컬 웹캠 사용
+  // AI 모드: 로컬 웹캠 캡처 → WebSocket → 백엔드 → Redis → AI 프로세스
+  // 폴백 모드: 로컬 웹캠 + 시뮬레이션 데이터
   if (useRealData.value) {
-    console.log("[Mount] Starting AI mode - camera handled by AI process");
+    console.log("[Mount] Starting AI mode - webcam frames sent to AI via Redis");
+    // [Fix] 웹캠 시작 필수! AI가 Redis Streaming 모드로 동작하므로
+    // 프론트에서 캡처한 프레임을 WebSocket → 백엔드 → Redis로 전달해야 함
+    await startWebcam();
     connectWebSocket();
     // WebSocket 연결 후 AI 시작 (순서 중요!)
     setTimeout(async () => {
