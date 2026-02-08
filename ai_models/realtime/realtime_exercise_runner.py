@@ -55,7 +55,7 @@ FRAME_MAX_HEIGHT = 480
 # Redis 듀얼 트랙 키 prefix
 REDIS_FRAME_KEY = "exercise:frame"  # 영상 트랙 (최신 1개만 유지)
 REDIS_DATA_KEY = "exercise:data"  # 데이터 트랙 (누적 저장)
-DATA_PUSH_INTERVAL = 3  # 데이터는 N프레임마다 RPUSH (쓰기 부하 감소)
+DATA_PUSH_INTERVAL = 1  # 매 프레임 RPUSH (스켈레톤 좌표 포함, 프론트엔드 오버레이용)
 DATA_LIST_MAX_LEN = 5000  # 리스트 최대 길이 (초과 시 LTRIM)
 
 # 경로 설정
@@ -291,6 +291,7 @@ class RealtimeExerciseRunner:
         set_count: int,
         frame: np.ndarray = None,
         phase: str = "UNKNOWN",
+        skeleton: Optional[Dict] = None,
     ):
         """
         [프론트엔드] Redis Direct Write (HTTP 완전 제거)
@@ -358,8 +359,7 @@ class RealtimeExerciseRunner:
                             ),
                         }
 
-                    metric_data = json.dumps(
-                        {
+                    metric_dict = {
                             "user_id": int(self.user_id),
                             "session_id": str(self.session_id),
                             "sports_id": int(self.sports_id),
@@ -371,8 +371,11 @@ class RealtimeExerciseRunner:
                             "phase": str(phase),
                             "timestamp": timestamp,
                             **error_data,
-                        }
-                    )
+                    }
+                    # 스켈레톤 좌표 포함 (프론트엔드 오버레이용, ~300bytes)
+                    if skeleton:
+                        metric_dict["skeleton"] = skeleton
+                    metric_data = json.dumps(metric_dict)
                     self.redis_client.rpush(data_key, metric_data)
                     # 리스트 크기 제한 (오래된 데이터 제거)
                     self.redis_client.ltrim(data_key, -DATA_LIST_MAX_LEN, -1)
@@ -1175,8 +1178,15 @@ class RealtimeExerciseRunner:
                     # 세션 데이터 누적
                     self.session_data.add_frame_data(avg_emg, accuracy)
 
-                # [최적화] 스켈레톤/오버레이 그리기 스킵 — 프레임 전송 안 하므로 불필요
-                # cv2.flip, draw_skeleton, draw_overlay 모두 제거 → CPU 절약
+                # 스켈레톤 좌표 추출 (프론트엔드 오버레이용)
+                # JPEG 인코딩 없이 좌표만 전송 → 영상은 프론트엔드 Video 직접 표시
+                skeleton_data = None
+                if results.pose_landmarks:
+                    skeleton_data = {}
+                    for name, idx in MP_LANDMARKS.items():
+                        if idx < len(results.pose_landmarks.landmark):
+                            lm = results.pose_landmarks.landmark[idx]
+                            skeleton_data[name] = [round(lm.x, 4), round(lm.y, 4)]
 
                 # 시간 기반 FPS 제어로 프론트엔드 전송
                 current_time = time.time()
@@ -1185,11 +1195,8 @@ class RealtimeExerciseRunner:
                     per_set_reps = len(self.set_data.reps)
                     current_set = self.session_data.total_sets + 1
 
-                    # 거울 모드 보정: 화면이 좌우 반전되므로 사용자 시점에서
-                    # 화면 왼쪽=실제 오른쪽, 화면 오른쪽=실제 왼쪽 → L/R EMG 교환
-                    # [최적화] frame=None → JPEG 인코딩/Redis 전송 스킵
-                    # 프론트엔드가 웹캠을 직접 표시하므로 프레임 전송 불필요
-                    # 데이터(EMG, 정확도, Phase)만 Track 2로 전송
+                    # 거울 모드 보정: L/R EMG 교환
+                    # frame=None → JPEG 인코딩 스킵, skeleton 좌표로 프론트에서 오버레이
                     threading.Thread(
                         target=self.send_to_frontend,
                         args=(
@@ -1200,6 +1207,7 @@ class RealtimeExerciseRunner:
                             current_set,
                             None,
                             phase,
+                            skeleton_data,
                         ),
                         daemon=True,
                     ).start()

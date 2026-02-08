@@ -782,9 +782,133 @@ const stopFrameSendingLoop = () => {
   }
 };
 
+// ============================================================
+// 스켈레톤 오버레이 (MediaPipe 랜드마크를 Canvas에 그리기)
+// 비디오는 60fps 직접 표시, 스켈레톤만 Canvas 오버레이 (~10fps)
+// ============================================================
+const SKELETON_CONFIGS = {
+  dumbbell_curl: {
+    connections: [
+      ["L_Shoulder", "R_Shoulder"],
+      ["L_Shoulder", "L_Elbow"],
+      ["R_Shoulder", "R_Elbow"],
+      ["L_Elbow", "L_Wrist"],
+      ["R_Elbow", "R_Wrist"],
+      ["L_Shoulder", "L_Hip"],
+      ["R_Shoulder", "R_Hip"],
+    ],
+    excludeJoints: [],
+  },
+  squat: {
+    connections: [
+      ["L_Hip", "R_Hip"],
+      ["L_Hip", "L_Knee"],
+      ["R_Hip", "R_Knee"],
+      ["L_Knee", "L_Ankle"],
+      ["R_Knee", "R_Ankle"],
+      ["L_Ankle", "L_Foot"],
+      ["R_Ankle", "R_Foot"],
+    ],
+    excludeJoints: ["L_Shoulder", "R_Shoulder"],
+  },
+  side_lunge: {
+    connections: [
+      ["L_Hip", "R_Hip"],
+      ["L_Hip", "L_Knee"],
+      ["R_Hip", "R_Knee"],
+      ["L_Knee", "L_Ankle"],
+      ["R_Knee", "R_Ankle"],
+      ["L_Ankle", "L_Foot"],
+      ["R_Ankle", "R_Foot"],
+    ],
+    excludeJoints: ["L_Shoulder", "R_Shoulder"],
+  },
+};
+
+let skeletonCtx = null;
+
+const drawSkeleton = (skeleton) => {
+  const canvas = canvasElement.value;
+  const video = videoElement.value;
+  if (!canvas || !video || !skeleton) return;
+
+  const cw = window.innerWidth;
+  const ch = window.innerHeight;
+
+  // Canvas 크기 맞추기
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+    skeletonCtx = null;
+  }
+
+  if (!skeletonCtx) {
+    skeletonCtx = canvas.getContext('2d');
+  }
+  const ctx = skeletonCtx;
+  ctx.clearRect(0, 0, cw, ch);
+
+  // object-fit: cover 좌표 매핑 (비디오 비율 → 뷰포트)
+  const vw = video.videoWidth || 1280;
+  const vh = video.videoHeight || 720;
+  const videoRatio = vw / vh;
+  const canvasRatio = cw / ch;
+
+  let drawW, drawH, offsetX, offsetY;
+  if (videoRatio > canvasRatio) {
+    drawH = ch;
+    drawW = ch * videoRatio;
+  } else {
+    drawW = cw;
+    drawH = cw / videoRatio;
+  }
+  offsetX = (cw - drawW) / 2;
+  offsetY = (ch - drawH) / 2;
+
+  // 정규화 좌표(0~1) → 캔버스 픽셀
+  const toPixel = (nx, ny) => ({
+    x: offsetX + nx * drawW,
+    y: offsetY + ny * drawH,
+  });
+
+  const config = SKELETON_CONFIGS[exerciseType.value] || SKELETON_CONFIGS.squat;
+
+  // 연결선 그리기 (노란색)
+  ctx.strokeStyle = 'rgba(255, 255, 0, 0.85)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (const [j1, j2] of config.connections) {
+    const p1 = skeleton[j1];
+    const p2 = skeleton[j2];
+    if (p1 && p2) {
+      const px1 = toPixel(p1[0], p1[1]);
+      const px2 = toPixel(p2[0], p2[1]);
+      ctx.beginPath();
+      ctx.moveTo(px1.x, px1.y);
+      ctx.lineTo(px2.x, px2.y);
+      ctx.stroke();
+    }
+  }
+
+  // 관절점 그리기 (녹색)
+  ctx.fillStyle = 'rgba(0, 255, 0, 0.9)';
+  for (const [name, pos] of Object.entries(skeleton)) {
+    if (config.excludeJoints.includes(name)) continue;
+    const px = toPixel(pos[0], pos[1]);
+    ctx.beginPath();
+    ctx.arc(px.x, px.y, 6, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+};
+
 // Throttled 데이터 처리 (Vue 반응형 업데이트 최적화)
 const processRealtimeData = (data) => {
   const now = performance.now();
+
+  // 스켈레톤 오버레이 즉시 그리기 (throttle 적용 안 함 — 경량 작업)
+  if (data.skeleton) {
+    drawSkeleton(data.skeleton);
+  }
 
   // 데이터 저장 (최신 데이터만 유지)
   pendingData = data;
@@ -1412,6 +1536,7 @@ onUnmounted(async () => {
   // Canvas 및 Image 객체 정리
   frameImage = null;
   canvasCtx = null;
+  skeletonCtx = null;
   pendingData = null;
 
   // 렌더링 최적화 리소스 정리
@@ -1439,7 +1564,7 @@ onUnmounted(async () => {
   color: #fff;
 }
 
-/* AI 처리 영상 Canvas (현재 미사용 - Video 직접 표시) */
+/* 스켈레톤 오버레이 Canvas (비디오 위에 투명 레이어) */
 .ai-canvas {
   position: absolute;
   top: 0;
@@ -1448,7 +1573,8 @@ onUnmounted(async () => {
   height: 100%;
   z-index: 1;
   background-color: transparent;
-  pointer-events: none; /* [최적화] Canvas가 비디오 위에 있으므로 이벤트 통과 */
+  pointer-events: none;
+  transform: scaleX(-1); /* 비디오와 동일하게 좌우 반전 (거울 모드) */
 }
 
 /* Webcam Background (폴백용) */

@@ -339,6 +339,9 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                                     if "errors" in data:
                                         ws_msg["errors"] = data["errors"]
                                         ws_msg["error_detected"] = data.get("error_detected", False)
+                                    # 스켈레톤 좌표 전달 (프론트엔드 오버레이용)
+                                    if "skeleton" in data:
+                                        ws_msg["skeleton"] = data["skeleton"]
                                     await websocket.send_json(ws_msg)
                                     last_ws_msg = ws_msg
                                     data_count += 1
