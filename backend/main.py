@@ -154,13 +154,13 @@ origins = [
     "https://i14e102.p.ssafy.io:443",
 ]
 
-# 로컬호스트 및 사설 IP 대역 허용 (포트 무관)
-origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?"
-
+    # 로컬호스트 및 사설 IP 대역 허용 (포트 무관)
+    # origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?"
+    # origin_regex = r"https?://.*"
+    
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
-    allow_origin_regex=origin_regex, # Regex로 유연하게 허용
+    allow_origins=["*"],  # [Fix] 모든 오리진 허용 (WebSocket 403 해결)
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -177,8 +177,9 @@ app.include_router(game_router.router)                                     # /ap
 app.include_router(rank_router.router, tags=["Ranking"])                   # /api/v1/game/ranking/*
 app.include_router(sensor_router.router)                                   # /ws/sensor
 app.include_router(llm_router.router)                                      # /api/v1/llm/*
-app.include_router(realtime_router.router)                                 # /ws/exercise/*
-app.include_router(realtime_router.router, prefix="/api/v1")               # /api/v1/realtime/*
+# [Fix] realtime_router는 WebSocket(/ws/*)과 REST API(/api/v1/realtime/*)를 모두 포함
+# prefix 없이 등록하여 WebSocket 경로가 /ws/exercise/{user_id}가 되도록 함
+app.include_router(realtime_router.router)                                 # /ws/exercise/* & /api/v1/realtime/*
 app.include_router(adapter_router.router)                                  # /api/v1/adapter/*
 
 # ==========================================

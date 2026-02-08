@@ -7,11 +7,11 @@
       :class="{ 'hidden': !hasAIFrame && !useRealData }"
     ></canvas>
 
-    <!-- 2. 로컬 웹캠 피드 (폴백 모드일 때만) -->
+    <!-- 2. 로컬 웹캠 피드 (항상 표시 - 하드웨어 가속 60fps) -->
+    <!-- [최적화] Canvas 드로잉 제거 → Video 엘리먼트 직접 표시 (GPU 디코딩, CPU 부하 0) -->
     <video
       ref="videoElement"
       class="webcam-feed"
-      :class="{ 'hidden': useRealData }"
       autoplay
       playsinline
       muted
@@ -350,12 +350,18 @@ let canvasCtx = null;   // Canvas 2D context 캐싱
 // ============================================================
 // 렌더링 최적화 (requestAnimationFrame 기반 큐 관리)
 // ============================================================
-const FRAME_THROTTLE_INTERVAL = 50;  // 50ms 간격 (약 20fps 목표)
+const FRAME_THROTTLE_INTERVAL = 33;  // [최적화] 33ms 간격 (약 30fps 목표)
 let lastFrameRenderTime = 0;         // 마지막 프레임 렌더링 시간
 let isRendering = false;             // 현재 렌더링 중인지 플래그
 let pendingFrame = null;             // 대기 중인 프레임 (최신 것만 유지)
 let animationFrameId = null;         // requestAnimationFrame ID
 let frameLoopActive = false;         // 프레임 루프 활성화 여부
+
+// 웹캠 폴백 렌더링 (AI 프레임이 없을 때 원본 웹캠 표시)
+let webcamFallbackId = null;         // requestAnimationFrame ID
+let webcamFallbackRunning = false;   // 폴백 루프 활성화 여부
+let lastAIFrameTime = 0;            // [Fix] 마지막 AI 프레임 수신 시간 (watchdog용)
+let frameWatchdogId = null;          // [Fix] watchdog 타이머 ID
 
 // 세션 정보 (Session Info)
 const sessionId = ref(null);
@@ -517,6 +523,12 @@ const startWebcam = async () => {
     });
     if (videoElement.value) {
       videoElement.value.srcObject = stream.value;
+      // [최적화] 웹캠이 재생 시작되면 즉시 로딩 스피너 숨기기
+      // Video 엘리먼트가 직접 표시되므로 AI 프레임 대기 불필요
+      videoElement.value.onloadeddata = () => {
+        hasAIFrame.value = true;
+        console.log("[Webcam] Video playing - loading spinner hidden");
+      };
     }
   } catch (err) {
     console.error("Webcam Error:", err);
@@ -657,6 +669,10 @@ const connectWebSocket = () => {
 
   ws.onopen = () => {
     console.log("WebSocket Connected");
+    // [New] 연결 성공 시 프레임 전송 루프 시작
+    if (useRealData.value) {
+      startFrameSendingLoop();
+    }
   };
 
   ws.onmessage = (event) => {
@@ -672,18 +688,14 @@ const connectWebSocket = () => {
       // - REALTIME_DATA: 수치 데이터만 (별도 폴링)
       // ============================================================
 
-      // 1. FRAME 타입 메시지 처리 (영상 전용)
-      if (data.type === "FRAME" && data.frame) {
-        const now = performance.now();
-        // requestAnimationFrame 기반 렌더링 (브라우저 갱신 주기에 맞춤)
-        if (now - lastFrameRenderTime >= FRAME_THROTTLE_INTERVAL) {
-          lastFrameRenderTime = now;
-          renderAIFrame(data.frame);
-        } else {
-          // throttle 중이면 최신 프레임만 대기열에 저장 (이전 것 드롭)
-          pendingFrame = data.frame;
+      // 1. FRAME 타입 메시지 처리
+      // [최적화] AI 프레임을 캔버스에 그리지 않음 → 웹캠 직접 표시 (60fps 부드러움)
+      // 운동 데이터(EMG, 정확도, Phase, 횟수)는 REALTIME_DATA로 정상 수신
+      if (data.type === "FRAME") {
+        if (!hasAIFrame.value) {
+          hasAIFrame.value = true; // 로딩 스피너 숨기기
         }
-        return;  // FRAME 처리 후 종료 (데이터 처리 스킵)
+        return;  // 프레임 렌더링 스킵 — 웹캠이 계속 표시됨
       }
 
       // 2. REALTIME_DATA 타입 메시지 처리 (수치 데이터 전용)
@@ -723,6 +735,7 @@ const connectWebSocket = () => {
 
   ws.onclose = () => {
     console.log("WebSocket Disconnected. Reconnecting in 3s...");
+    stopFrameSendingLoop(); // 연결 끊기면 전송 중지
     setTimeout(() => {
       if (useRealData.value && !isComponentDestroyed) connectWebSocket();
     }, 3000);
@@ -733,9 +746,177 @@ const connectWebSocket = () => {
   };
 };
 
+// ============================================================
+// [New] 프레임 전송 로직 (Frontend -> Backend)
+// ============================================================
+let frameSendingInterval = null;
+const FRAME_SEND_FPS = 10; // [최적화] 초당 10프레임 (AI 메트릭 추론에 충분, 메인스레드 부하 ↓)
+
+const startFrameSendingLoop = () => {
+  if (frameSendingInterval) clearInterval(frameSendingInterval);
+
+  // [최적화] 캡처 해상도 480x270 (640x360→480x270, 인코딩 44% 빨라짐)
+  const captureCanvas = document.createElement('canvas');
+  captureCanvas.width = 480;
+  captureCanvas.height = 270;
+  const ctx = captureCanvas.getContext('2d', { alpha: false });
+
+  frameSendingInterval = setInterval(() => {
+    if (!videoElement.value || !socket.value || socket.value.readyState !== WebSocket.OPEN) return;
+
+    try {
+        ctx.drawImage(videoElement.value, 0, 0, captureCanvas.width, captureCanvas.height);
+        // [최적화] JPEG 품질 0.5 (0.7→0.5, AI 포즈 추출에 충분, 인코딩 빨라짐)
+        const base64Data = captureCanvas.toDataURL('image/jpeg', 0.5);
+        const rawBase64 = base64Data.split(',')[1];
+
+        socket.value.send(JSON.stringify({
+            type: "FRAME",
+            image: rawBase64
+        }));
+    } catch (err) {
+        console.warn("[FrameSend] Capture error:", err);
+    }
+  }, 1000 / FRAME_SEND_FPS);
+
+  console.log(`[FrameSend] Started sending frames at ${FRAME_SEND_FPS} FPS (480x270, q=0.5)`);
+};
+
+const stopFrameSendingLoop = () => {
+  if (frameSendingInterval) {
+    clearInterval(frameSendingInterval);
+    frameSendingInterval = null;
+    console.log("[FrameSend] Stopped sending frames");
+  }
+};
+
+// ============================================================
+// 스켈레톤 오버레이 (MediaPipe 랜드마크를 Canvas에 그리기)
+// 비디오는 60fps 직접 표시, 스켈레톤만 Canvas 오버레이 (~10fps)
+// ============================================================
+const SKELETON_CONFIGS = {
+  dumbbell_curl: {
+    connections: [
+      ["L_Shoulder", "R_Shoulder"],
+      ["L_Shoulder", "L_Elbow"],
+      ["R_Shoulder", "R_Elbow"],
+      ["L_Elbow", "L_Wrist"],
+      ["R_Elbow", "R_Wrist"],
+      ["L_Shoulder", "L_Hip"],
+      ["R_Shoulder", "R_Hip"],
+    ],
+    excludeJoints: [],
+  },
+  squat: {
+    connections: [
+      ["L_Hip", "R_Hip"],
+      ["L_Hip", "L_Knee"],
+      ["R_Hip", "R_Knee"],
+      ["L_Knee", "L_Ankle"],
+      ["R_Knee", "R_Ankle"],
+      ["L_Ankle", "L_Foot"],
+      ["R_Ankle", "R_Foot"],
+    ],
+    excludeJoints: ["L_Shoulder", "R_Shoulder"],
+  },
+  side_lunge: {
+    connections: [
+      ["L_Hip", "R_Hip"],
+      ["L_Hip", "L_Knee"],
+      ["R_Hip", "R_Knee"],
+      ["L_Knee", "L_Ankle"],
+      ["R_Knee", "R_Ankle"],
+      ["L_Ankle", "L_Foot"],
+      ["R_Ankle", "R_Foot"],
+    ],
+    excludeJoints: ["L_Shoulder", "R_Shoulder"],
+  },
+};
+
+let skeletonCtx = null;
+
+const drawSkeleton = (skeleton) => {
+  const canvas = canvasElement.value;
+  const video = videoElement.value;
+  if (!canvas || !video || !skeleton) return;
+
+  const cw = window.innerWidth;
+  const ch = window.innerHeight;
+
+  // Canvas 크기 맞추기
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+    skeletonCtx = null;
+  }
+
+  if (!skeletonCtx) {
+    skeletonCtx = canvas.getContext('2d');
+  }
+  const ctx = skeletonCtx;
+  ctx.clearRect(0, 0, cw, ch);
+
+  // object-fit: cover 좌표 매핑 (비디오 비율 → 뷰포트)
+  const vw = video.videoWidth || 1280;
+  const vh = video.videoHeight || 720;
+  const videoRatio = vw / vh;
+  const canvasRatio = cw / ch;
+
+  let drawW, drawH, offsetX, offsetY;
+  if (videoRatio > canvasRatio) {
+    drawH = ch;
+    drawW = ch * videoRatio;
+  } else {
+    drawW = cw;
+    drawH = cw / videoRatio;
+  }
+  offsetX = (cw - drawW) / 2;
+  offsetY = (ch - drawH) / 2;
+
+  // 정규화 좌표(0~1) → 캔버스 픽셀
+  const toPixel = (nx, ny) => ({
+    x: offsetX + nx * drawW,
+    y: offsetY + ny * drawH,
+  });
+
+  const config = SKELETON_CONFIGS[exerciseType.value] || SKELETON_CONFIGS.squat;
+
+  // 연결선 그리기 (노란색)
+  ctx.strokeStyle = 'rgba(255, 255, 0, 0.85)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (const [j1, j2] of config.connections) {
+    const p1 = skeleton[j1];
+    const p2 = skeleton[j2];
+    if (p1 && p2) {
+      const px1 = toPixel(p1[0], p1[1]);
+      const px2 = toPixel(p2[0], p2[1]);
+      ctx.beginPath();
+      ctx.moveTo(px1.x, px1.y);
+      ctx.lineTo(px2.x, px2.y);
+      ctx.stroke();
+    }
+  }
+
+  // 관절점 그리기 (녹색)
+  ctx.fillStyle = 'rgba(0, 255, 0, 0.9)';
+  for (const [name, pos] of Object.entries(skeleton)) {
+    if (config.excludeJoints.includes(name)) continue;
+    const px = toPixel(pos[0], pos[1]);
+    ctx.beginPath();
+    ctx.arc(px.x, px.y, 6, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+};
+
 // Throttled 데이터 처리 (Vue 반응형 업데이트 최적화)
 const processRealtimeData = (data) => {
   const now = performance.now();
+
+  // 스켈레톤 오버레이 즉시 그리기 (throttle 적용 안 함 — 경량 작업)
+  if (data.skeleton) {
+    drawSkeleton(data.skeleton);
+  }
 
   // 데이터 저장 (최신 데이터만 유지)
   pendingData = data;
@@ -994,6 +1175,15 @@ const renderAIFrame = (base64Frame) => {
   // Canvas나 Image가 없으면 스킵
   if (!canvasElement.value || !frameImage) return;
 
+  // [Fix] AI 프레임 수신 시간 기록 (watchdog용)
+  lastAIFrameTime = Date.now();
+
+  // [Fix] AI 프레임 도착 → 웹캠 폴백 중단
+  if (webcamFallbackRunning) {
+    console.log("[Fallback] AI frames arrived - switching to AI feed");
+    stopWebcamFallback();
+  }
+
   // ============================================================
   // Drop-frame 로직: 최신 프레임만 대기열에 저장
   // - 대기열에는 항상 최신 프레임 1개만 유지 (이전 것은 버림)
@@ -1030,6 +1220,139 @@ const frameRenderLoop = () => {
     // 루프 계속
     frameRenderLoop();
   });
+};
+
+// ============================================================
+// 웹캠 폴백 렌더링 (AI 프레임 도착 전 웹캠 피드를 Canvas에 직접 표시)
+// - AI 프레임이 3초 이내에 도착하지 않으면 자동 활성화
+// - AI 프레임이 도착하면 자동 비활성화
+// ============================================================
+const startWebcamCanvasFallback = () => {
+  setTimeout(() => {
+    // AI 프레임이 이미 도착했으면 폴백 불필요
+    if (hasAIFrame.value && !webcamFallbackRunning) return;
+
+    console.log("[Fallback] No AI frames after 3s - rendering webcam directly on canvas");
+    webcamFallbackRunning = true;
+    hasAIFrame.value = true; // 로딩 스피너 숨기기
+
+    const canvas = canvasElement.value;
+    if (!canvas || !videoElement.value) return;
+
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    const drawWebcam = () => {
+      if (!webcamFallbackRunning) return; // AI 프레임 도착 시 중단
+
+      if (videoElement.value && videoElement.value.readyState >= 2) {
+        const cw = window.innerWidth;
+        const ch = window.innerHeight;
+
+        if (canvas.width !== cw || canvas.height !== ch) {
+          canvas.width = cw;
+          canvas.height = ch;
+        }
+
+        // 거울 모드 (좌우 반전) + 화면 가득 채우기
+        const videoRatio = videoElement.value.videoWidth / videoElement.value.videoHeight;
+        const canvasRatio = cw / ch;
+        let drawW, drawH;
+        if (videoRatio > canvasRatio) {
+          drawH = ch;
+          drawW = ch * videoRatio;
+        } else {
+          drawW = cw;
+          drawH = cw / videoRatio;
+        }
+        const offsetX = (cw - drawW) / 2;
+        const offsetY = (ch - drawH) / 2;
+
+        ctx.save();
+        ctx.translate(cw, 0);
+        ctx.scale(-1, 1); // 좌우 반전
+        ctx.drawImage(videoElement.value, -offsetX, offsetY, drawW, drawH);
+        ctx.restore();
+      }
+
+      webcamFallbackId = requestAnimationFrame(drawWebcam);
+    };
+
+    webcamFallbackId = requestAnimationFrame(drawWebcam);
+  }, 3000); // 3초 대기 후 활성화
+};
+
+const stopWebcamFallback = () => {
+  webcamFallbackRunning = false;
+  if (webcamFallbackId) {
+    cancelAnimationFrame(webcamFallbackId);
+    webcamFallbackId = null;
+  }
+};
+
+// ============================================================
+// [Fix] AI 프레임 Watchdog — 프레임 중단 시 웹캠 자동 복구
+// - 3초 동안 AI 프레임이 없으면 웹캠 fallback 재시작
+// - AI 프레임이 다시 오면 자동으로 fallback 중단
+// ============================================================
+const WATCHDOG_INTERVAL = 2000;  // 2초마다 체크
+const WATCHDOG_TIMEOUT = 3000;   // 3초 무응답 시 복구
+
+const startFrameWatchdog = () => {
+  if (frameWatchdogId) return; // 이미 실행 중
+
+  frameWatchdogId = setInterval(() => {
+    if (!lastAIFrameTime) return; // 아직 첫 프레임 안 옴
+
+    const elapsed = Date.now() - lastAIFrameTime;
+    if (elapsed > WATCHDOG_TIMEOUT && !webcamFallbackRunning) {
+      console.log(`[Watchdog] No AI frames for ${(elapsed/1000).toFixed(1)}s — restarting webcam fallback`);
+      // 캔버스 초기화 (투명하게) → 뒤의 비디오가 보이도록
+      if (canvasElement.value) {
+        const ctx = canvasElement.value.getContext('2d', { alpha: false });
+        ctx.clearRect(0, 0, canvasElement.value.width, canvasElement.value.height);
+      }
+      // 웹캠 fallback 즉시 재시작 (3초 대기 없이)
+      webcamFallbackRunning = true;
+      hasAIFrame.value = true; // 로딩 스피너 숨기기
+
+      const canvas = canvasElement.value;
+      if (!canvas || !videoElement.value) return;
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const drawWebcamWatchdog = () => {
+        if (!webcamFallbackRunning) return;
+        if (videoElement.value && videoElement.value.readyState >= 2) {
+          const cw = window.innerWidth;
+          const ch = window.innerHeight;
+          if (canvas.width !== cw || canvas.height !== ch) {
+            canvas.width = cw;
+            canvas.height = ch;
+          }
+          const videoRatio = videoElement.value.videoWidth / videoElement.value.videoHeight;
+          const canvasRatio = cw / ch;
+          let drawW, drawH;
+          if (videoRatio > canvasRatio) { drawH = ch; drawW = ch * videoRatio; }
+          else { drawW = cw; drawH = cw / videoRatio; }
+          const offsetX = (cw - drawW) / 2;
+          const offsetY = (ch - drawH) / 2;
+          ctx.save();
+          ctx.translate(cw, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(videoElement.value, -offsetX, offsetY, drawW, drawH);
+          ctx.restore();
+        }
+        webcamFallbackId = requestAnimationFrame(drawWebcamWatchdog);
+      };
+      webcamFallbackId = requestAnimationFrame(drawWebcamWatchdog);
+    }
+  }, WATCHDOG_INTERVAL);
+};
+
+const stopFrameWatchdog = () => {
+  if (frameWatchdogId) {
+    clearInterval(frameWatchdogId);
+    frameWatchdogId = null;
+  }
 };
 
 // 차트 데이터 업데이트 (폴백 모드용)
@@ -1150,6 +1473,7 @@ const handleExit = async () => {
     socket.value.onclose = null;
     socket.value.close();
   }
+  stopFrameSendingLoop(); // 프레임 전송 중지
 
   router.push("/lobby");
 };
@@ -1164,10 +1488,13 @@ onMounted(async () => {
   // Canvas 렌더링용 Image 객체 초기화 (markRaw로 Vue 반응형 제외)
   frameImage = markRaw(new Image());
 
-  // AI 모드: 웹캠은 AI가 사용, 프론트는 AI 프레임만 수신
-  // 폴백 모드: 로컬 웹캠 사용
+  // AI 모드: 로컬 웹캠 캡처 → WebSocket → 백엔드 → Redis → AI 프로세스
+  // 폴백 모드: 로컬 웹캠 + 시뮬레이션 데이터
   if (useRealData.value) {
-    console.log("[Mount] Starting AI mode - camera handled by AI process");
+    console.log("[Mount] Starting AI mode - webcam direct display + AI metrics via Redis");
+    // [최적화] 웹캠 → Video 엘리먼트 직접 표시 (60fps, 하드웨어 가속)
+    // AI는 메트릭(EMG, 정확도, Phase)만 전송, 프레임 전송 없음
+    await startWebcam();
     connectWebSocket();
     // WebSocket 연결 후 AI 시작 (순서 중요!)
     setTimeout(async () => {
@@ -1212,16 +1539,15 @@ onUnmounted(async () => {
   if (intervalId.value) clearInterval(intervalId.value);
   if (timerInterval.value) clearInterval(timerInterval.value);
   if (socket.value) {
-    // WebSocket 이벤트 핸들러 정리 후 닫기
-    socket.value.onclose = null;
-    socket.value.onerror = null;
     socket.value.onmessage = null;
     socket.value.close();
   }
+  stopFrameSendingLoop(); // 프레임 전송 중지
 
   // Canvas 및 Image 객체 정리
   frameImage = null;
   canvasCtx = null;
+  skeletonCtx = null;
   pendingData = null;
 
   // 렌더링 최적화 리소스 정리
@@ -1249,7 +1575,7 @@ onUnmounted(async () => {
   color: #fff;
 }
 
-/* AI 처리 영상 Canvas */
+/* 스켈레톤 오버레이 Canvas (비디오 위에 투명 레이어) */
 .ai-canvas {
   position: absolute;
   top: 0;
@@ -1257,7 +1583,9 @@ onUnmounted(async () => {
   width: 100%;
   height: 100%;
   z-index: 1;
-  background-color: #000;
+  background-color: transparent;
+  pointer-events: none;
+  transform: scaleX(-1); /* 비디오와 동일하게 좌우 반전 (거울 모드) */
 }
 
 /* Webcam Background (폴백용) */
@@ -1275,6 +1603,16 @@ onUnmounted(async () => {
 /* Hidden 클래스 */
 .hidden {
   display: none !important;
+}
+
+/* [Fix] 웹캠 비디오는 display:none 대신 visibility:hidden 사용
+   → 브라우저가 비디오 디코딩을 계속하므로 drawImage()가 최신 프레임을 가져올 수 있음 */
+.webcam-behind {
+  visibility: hidden !important;
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
 }
 
 /* AI 로딩 상태 */

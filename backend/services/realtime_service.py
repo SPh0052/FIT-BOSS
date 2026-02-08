@@ -427,6 +427,17 @@ class RealtimeExerciseService:
             if data:
                 return json.loads(data)
             return None
+        except AttributeError:
+            # Redis 6.2 미만: getdel 미지원 → 폴백
+            try:
+                data = await self.redis.get(key)
+                if data:
+                    await self.redis.delete(key)
+                    return json.loads(data)
+                return None
+            except Exception as e:
+                print(f"[RealtimeService] get_and_delete_latest_frame fallback error: {e}")
+                return None
         except Exception as e:
             print(f"[RealtimeService] get_and_delete_latest_frame error: {e}")
             return None
