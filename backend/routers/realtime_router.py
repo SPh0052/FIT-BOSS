@@ -366,19 +366,7 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
 
                     consecutive_errors = 0  # 성공 → 에러 카운터 리셋
 
-                  except asyncio.CancelledError:
-                    raise  # CancelledError는 상위로 전파
-                  except Exception as poll_err:
-                    # [Fix] 지수 백오프: 연속 에러 시 대기 시간 증가 (최대 5초)
-                    consecutive_errors += 1
-                    backoff = min(DATA_POLL_INTERVAL * (2 ** consecutive_errors), 5.0)
-                    if consecutive_errors <= 5:
-                        print(f"[data_poller] Redis error #{consecutive_errors}: "
-                              f"{type(poll_err).__name__}: {poll_err} (backoff={backoff:.2f}s)")
-                    await asyncio.sleep(backoff)
-                    continue
-
-                  await asyncio.sleep(DATA_POLL_INTERVAL)
+                    await asyncio.sleep(DATA_POLL_INTERVAL)
 
                 except asyncio.CancelledError:
                     print(f"[WebSocket] Data poller cancelled for user {user_id}")
@@ -386,17 +374,23 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                 except (ConnectionError, TimeoutError, OSError) as redis_err:
                     # Redis 연결 에러 시 지수 백오프 재시도
                     consecutive_redis_errors += 1
-                    backoff = min(2 ** consecutive_redis_errors * 0.1, 5.0)  # 0.2s → 0.4s → ... → max 5s
+                    backoff = min(2 ** consecutive_redis_errors * 0.1, 5.0)
                     if consecutive_redis_errors <= 5 or consecutive_redis_errors % 10 == 0:
                         print(f"[data_poller] Redis error #{consecutive_redis_errors}: {redis_err}. "
                               f"Retrying in {backoff:.1f}s")
                     await asyncio.sleep(backoff)
                     continue
                 except Exception as e:
-                    print(f"[WebSocket] Data poller error: {e}")
+                    # [Fix] 지수 백오프: 연속 에러 시 대기 시간 증가 (최대 5초)
+                    consecutive_errors += 1
+                    backoff = min(DATA_POLL_INTERVAL * (2 ** consecutive_errors), 5.0)
+                    if consecutive_errors <= 5:
+                        print(f"[data_poller] Error #{consecutive_errors}: "
+                              f"{type(e).__name__}: {e} (backoff={backoff:.2f}s)")
                     import traceback
                     traceback.print_exc()
-                    break
+                    await asyncio.sleep(backoff)
+                    continue
 
         # ============================================================
         # Task 3: Redis Pub/Sub 구독 (Unity SET_COMPLETE 등)
