@@ -36,9 +36,9 @@
       <div class="timer">
         {{ formattedTime }}
       </div>
-      <!-- [DEV] 개발용 테스트 버튼 -->
-      <button class="btn-dev" @click="simulateOneRep" title="1회 동작 시뮬레이션">+1 REP</button>
-      <button class="btn-dev btn-dev-set" @click="simulateOneSet" title="1세트 완료 시뮬레이션">+1 SET</button>
+      <!-- [DEV] 개발용 테스트 버튼 - 개발 환경에서만 표시 -->
+      <button v-if="isDev" class="btn-dev" @click="simulateOneRep" title="1회 동작 시뮬레이션">+1 REP</button>
+      <button v-if="isDev" class="btn-dev btn-dev-set" @click="simulateOneSet" title="1세트 완료 시뮬레이션">+1 SET</button>
       <button class="btn-close" @click="handleExit">EXIT</button>
     </header>
 
@@ -285,6 +285,8 @@ ChartJS.register(
 const router = useRouter();
 const route = useRoute();
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+const isDev = import.meta.env.DEV;
+let isComponentDestroyed = false;
 
 // ============================================================
 // Throttling 설정 (Vue 반응형 업데이트 최적화)
@@ -489,7 +491,11 @@ const initExerciseType = () => {
 // 사용자 ID 가져오기
 const getUserId = async () => {
   const token = localStorage.getItem("accessToken");
-  if (!token) return 1;
+  if (!token) {
+    console.warn("[Auth] No accessToken found, redirecting to login");
+    router.push("/");
+    return null;
+  }
   try {
     const res = await axios.get(`${API_BASE_URL}/users/me/profile`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -497,7 +503,9 @@ const getUserId = async () => {
     return res.data.user_id;
   } catch (e) {
     console.error("User fetch failed", e);
-    return 1;
+    Swal.fire("인증 오류", "사용자 정보를 가져올 수 없습니다. 다시 로그인해주세요.", "error");
+    router.push("/");
+    return null;
   }
 };
 
@@ -716,7 +724,7 @@ const connectWebSocket = () => {
   ws.onclose = () => {
     console.log("WebSocket Disconnected. Reconnecting in 3s...");
     setTimeout(() => {
-      if (useRealData.value) connectWebSocket();
+      if (useRealData.value && !isComponentDestroyed) connectWebSocket();
     }, 3000);
   };
 
@@ -1148,7 +1156,9 @@ const handleExit = async () => {
 
 onMounted(async () => {
   initExerciseType();
-  userId.value = await getUserId();
+  const fetchedUserId = await getUserId();
+  if (!fetchedUserId) return; // 인증 실패 시 로그인 페이지로 이동됨
+  userId.value = fetchedUserId;
   await startSession();
 
   // Canvas 렌더링용 Image 객체 초기화 (markRaw로 Vue 반응형 제외)
@@ -1175,6 +1185,7 @@ onMounted(async () => {
 });
 
 onUnmounted(async () => {
+  isComponentDestroyed = true;
   // [Fix] 세션 종료가 아직 진행되지 않았다면 정리
   // (endSessionAndRedirect나 handleExit에서 이미 처리했으면 스킵)
   if (!isSessionEnding.value && sessionId.value && userId.value) {

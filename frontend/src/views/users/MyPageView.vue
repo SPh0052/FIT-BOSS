@@ -153,7 +153,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 import axios from 'axios';
 import { useRouter } from 'vue-router';
 import ProfileEditModal from '../../components/ProfileEditModal.vue';
@@ -170,6 +170,8 @@ const isAILoading = ref(false);
 
 const particles = ref([]);
 
+let aiLoadingTimerId = null;
+
 // AI 추천 버튼 클릭 핸들러
 const openAIRecommend = async () => {
   if (!profile.value.user_id) {
@@ -184,7 +186,7 @@ const openAIRecommend = async () => {
   isAILoading.value = true;
 
   // 잠시 로딩 표시 후 모달 열기 (모달에서 실제 API 호출)
-  setTimeout(() => {
+  aiLoadingTimerId = setTimeout(() => {
     isAILoading.value = false;
     showAIModal.value = true;
   }, 500);
@@ -247,6 +249,10 @@ const formatDuration = (timeString) => {
 onMounted(() => {
   particles.value = Array.from({ length: 14 }, () => makeParticle());
   fetchProfile();
+});
+
+onUnmounted(() => {
+  if (aiLoadingTimerId) clearTimeout(aiLoadingTimerId);
 });
 </script>
 

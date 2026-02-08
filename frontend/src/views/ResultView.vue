@@ -21,7 +21,7 @@
         </div>
         <div class="stat-card">
           <div class="stat-icon">🔥</div>
-          <div class="stat-value">{{ resultData.burnedCalories.toFixed(1) }} kcal</div>
+          <div class="stat-value">{{ Number(resultData.burnedCalories).toFixed(1) }} kcal</div>
           <div class="stat-label">소모 칼로리</div>
         </div>
       </div>

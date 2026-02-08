@@ -161,7 +161,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
 import brandLogo from "/src/assets/logo.png";
@@ -209,12 +209,13 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 const typingText = ref("");
 const fullText = "SYSTEM READY! WELCOME BACK, CHALLENGER!";
 let i = 0;
+let typingTimerId = null;
 
 const typeWriter = () => {
   if (i < fullText.length) {
     typingText.value += fullText.charAt(i);
     i++;
-    setTimeout(typeWriter, 35);
+    typingTimerId = setTimeout(typeWriter, 35);
   }
 };
 
@@ -231,6 +232,8 @@ const getParticleStyle = () => {
     opacity: Math.random() * 0.5 + 0.15,
   };
 };
+
+let gameTimerId = null;
 
 // 로그아웃 처리
 const handleLogout = () => {
@@ -290,7 +293,7 @@ const startGame = async () => {
     window.location.href = deepLink;
 
     // 실행 시도 후 로딩 상태 해제 (자동 감지 로직 제거됨)
-    setTimeout(() => {
+    gameTimerId = setTimeout(() => {
       isLoading.value = false;
     }, 1000);
   } catch (error) {
@@ -358,6 +361,11 @@ onMounted(async () => {
       handleLogout(); // 로그아웃 및 홈으로 이동
     }
   }
+});
+
+onUnmounted(() => {
+  if (typingTimerId) clearTimeout(typingTimerId);
+  if (gameTimerId) clearTimeout(gameTimerId);
 });
 </script>
 

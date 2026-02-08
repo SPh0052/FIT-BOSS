@@ -128,7 +128,7 @@
 
                                     <div
                                         class="camera-placeholder flex-grow-1 rounded-3 mb-3 d-flex align-items-center justify-content-center position-relative overflow-hidden">
-                                        <video id="depth-camera" autoplay playsinline muted
+                                        <video id="depth-camera-step3" autoplay playsinline muted
                                             class="w-100 h-100 object-fit-cover position-absolute top-0 start-0"></video>
 
                                         <div class="z-1 text-white-50 text-center">
@@ -205,7 +205,7 @@
                             <div class="col-lg-5 mb-4 mb-lg-0">
                                 <div class="camera-monitor-vertical position-relative rounded-4 overflow-hidden shadow-sm border border-light-blue bg-black mx-auto" 
                                      style="height: 500px; max-width: 100%;">
-                                    <video id="depth-camera" autoplay playsinline muted class="w-100 h-100 object-fit-cover"></video>
+                                    <video id="depth-camera-step4" autoplay playsinline muted class="w-100 h-100 object-fit-cover"></video>
                                     
                                     <div class="position-absolute top-0 start-0 m-3 badge bg-dark text-white opacity-75 fs-6">
                                         <i class="bi bi-camera-video-fill me-1"></i> CAM ON
@@ -273,8 +273,8 @@
 
 
 
-                                <!-- 테스트용 +1회 버튼 (EMG 센서 없이 파이프라인 테스트) -->
-                                <div class="mt-4 pt-3 border-top border-secondary border-opacity-25 w-75 mx-auto">
+                                <!-- 테스트용 +1회 버튼 (EMG 센서 없이 파이프라인 테스트) - 개발 환경에서만 표시 -->
+                                <div v-if="isDev" class="mt-4 pt-3 border-top border-secondary border-opacity-25 w-75 mx-auto">
                                     <p class="text-muted small mb-2">🔧 테스트 모드 (센서 없이 검증)</p>
                                     <button @click="addTestRep"
                                         class="btn btn-outline-primary rounded-pill px-4 py-2">
@@ -381,6 +381,7 @@ import { useRouter } from 'vue-router';
 import axios from 'axios';
 
 const router = useRouter();
+const isDev = import.meta.env.DEV;
 const currentStep = ref(1);
 const currentReps = ref(0);
 
@@ -397,6 +398,7 @@ const trainingStatus = ref('idle');  // idle, saving_data, training, completed, 
 const trainingProgress = ref(0);
 const trainingMessage = ref('');
 let pollingInterval = null;
+let isComponentDestroyed = false;
 
 // 사용자 정보 (API에서 가져옴)
 const myUserId = ref(null);
@@ -428,9 +430,10 @@ const startCamera = async () => {
 
         cameraStream.value = stream;
 
-        // DOM이 렌더링된 후 video 태그에 연결
+        // DOM이 렌더링된 후 video 태그에 연결 (현재 step에 맞는 ID 사용)
         setTimeout(() => {
-            const videoElement = document.getElementById('depth-camera');
+            const stepId = currentStep.value === 4 ? 'depth-camera-step4' : 'depth-camera-step3';
+            const videoElement = document.getElementById(stepId);
             if (videoElement) {
                 videoElement.srcObject = stream;
             }
@@ -460,7 +463,8 @@ watch(currentStep, (newStep, oldStep) => {
         // 이미 켜져 있다면 (예: 3->4 이동), DOM만 다시 연결해주면 됨
         if (cameraStream.value) {
             setTimeout(() => {
-                const videoElement = document.getElementById('depth-camera');
+                const stepId = newStep === 4 ? 'depth-camera-step4' : 'depth-camera-step3';
+                const videoElement = document.getElementById(stepId);
                 if (videoElement) {
                     videoElement.srcObject = cameraStream.value;
                 }
@@ -477,6 +481,7 @@ watch(currentStep, (newStep, oldStep) => {
 
 // 컴포넌트가 아예 꺼질 때도 카메라 종료 및 리소스 정리
 onUnmounted(() => {
+    isComponentDestroyed = true;
     stopCamera();
     if (socket.value) socket.value.close();
     if (pollingInterval) {
@@ -542,8 +547,11 @@ const checkHapticFeedback = (val) => {
 
 // 웹소켓 연결
 const connectWebSocket = () => {
-    // 배포 환경 주소 (wss)
-    const wsUrl = "wss://i14e102.p.ssafy.io/ws/sensor";
+    // 환경변수에서 WebSocket URL 생성
+    const apiUrl = API_BASE_URL || 'http://localhost:8000';
+    const wsProtocol = apiUrl.startsWith('https') ? 'wss' : 'ws';
+    const host = apiUrl.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    const wsUrl = `${wsProtocol}://${host}/ws/sensor`;
     socket.value = new WebSocket(wsUrl);
 
     socket.value.onopen = () => {
@@ -585,8 +593,10 @@ const connectWebSocket = () => {
     socket.value.onclose = () => {
         console.log("WS Disconnected");
         isConnected.value = false;
-        // 끊기면 3초 뒤 재연결 시도
-        setTimeout(connectWebSocket, 3000);
+        // 끊기면 3초 뒤 재연결 시도 (컴포넌트 파괴 후에는 재연결 안 함)
+        if (!isComponentDestroyed) {
+            setTimeout(connectWebSocket, 3000);
+        }
     };
 };
 
