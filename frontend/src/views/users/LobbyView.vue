@@ -285,8 +285,20 @@ const startGame = async () => {
       headers: { Authorization: `Bearer ${token}` },
     });
 
-    // 4. 딥링크 생성
-    const deepLink = `fitboss://start?token=${token}&userId=${myUserId.value}`;
+    // 4. 딥링크 생성 (Redis 연결 정보 포함 → Unity가 Pub/Sub 구독)
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '';
+    // 배포: API URL에서 호스트 추출 (예: https://i14e102.p.ssafy.io → i14e102.p.ssafy.io)
+    // 로컬: localhost
+    let redisHost = '127.0.0.1';
+    try {
+      const urlObj = new URL(apiBaseUrl);
+      if (urlObj.hostname !== 'localhost' && urlObj.hostname !== '127.0.0.1') {
+        redisHost = urlObj.hostname;
+      }
+    } catch (e) { /* 기본값 유지 */ }
+    const redisAddr = `${redisHost}:6379`;
+    const channel = `exercise:session:${myUserId.value}`;
+    const deepLink = `fitboss://start?token=${token}&userId=${myUserId.value}&redisAddr=${encodeURIComponent(redisAddr)}&channel=${encodeURIComponent(channel)}`;
     console.log(`[DeepLink] 실행 시도: ${deepLink}`);
 
     // 5. PC 프로그램 실행 (설치되어 있다면 실행됨)

@@ -359,3 +359,5 @@ musclesinaction/data/
 *.npy
 # 모든 .txt를 무시하되, requirements.txt는 제외
 !requirements.txt
+
+fitboss2026/
