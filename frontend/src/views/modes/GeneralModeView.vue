@@ -355,6 +355,10 @@ let pendingFrame = null;             // 대기 중인 프레임 (최신 것만 �
 let animationFrameId = null;         // requestAnimationFrame ID
 let frameLoopActive = false;         // 프레임 루프 활성화 여부
 
+// 웹캠 폴백 렌더링 (AI 프레임이 없을 때 원본 웹캠 표시)
+let webcamFallbackId = null;         // requestAnimationFrame ID
+let webcamFallbackRunning = false;   // 폴백 루프 활성화 여부
+
 // 세션 정보 (Session Info)
 const sessionId = ref(null);
 const userId = ref(null);
@@ -1037,6 +1041,12 @@ const renderAIFrame = (base64Frame) => {
   // Canvas나 Image가 없으면 스킵
   if (!canvasElement.value || !frameImage) return;
 
+  // [Fix] AI 프레임 도착 → 웹캠 폴백 중단
+  if (webcamFallbackRunning) {
+    console.log("[Fallback] AI frames arrived - switching to AI feed");
+    stopWebcamFallback();
+  }
+
   // ============================================================
   // Drop-frame 로직: 최신 프레임만 대기열에 저장
   // - 대기열에는 항상 최신 프레임 1개만 유지 (이전 것은 버림)
@@ -1073,6 +1083,73 @@ const frameRenderLoop = () => {
     // 루프 계속
     frameRenderLoop();
   });
+};
+
+// ============================================================
+// 웹캠 폴백 렌더링 (AI 프레임 도착 전 웹캠 피드를 Canvas에 직접 표시)
+// - AI 프레임이 3초 이내에 도착하지 않으면 자동 활성화
+// - AI 프레임이 도착하면 자동 비활성화
+// ============================================================
+const startWebcamCanvasFallback = () => {
+  setTimeout(() => {
+    // AI 프레임이 이미 도착했으면 폴백 불필요
+    if (hasAIFrame.value && !webcamFallbackRunning) return;
+
+    console.log("[Fallback] No AI frames after 3s - rendering webcam directly on canvas");
+    webcamFallbackRunning = true;
+    hasAIFrame.value = true; // 로딩 스피너 숨기기
+
+    const canvas = canvasElement.value;
+    if (!canvas || !videoElement.value) return;
+
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    const drawWebcam = () => {
+      if (!webcamFallbackRunning) return; // AI 프레임 도착 시 중단
+
+      if (videoElement.value && videoElement.value.readyState >= 2) {
+        const cw = window.innerWidth;
+        const ch = window.innerHeight;
+
+        if (canvas.width !== cw || canvas.height !== ch) {
+          canvas.width = cw;
+          canvas.height = ch;
+        }
+
+        // 거울 모드 (좌우 반전) + 화면 가득 채우기
+        const videoRatio = videoElement.value.videoWidth / videoElement.value.videoHeight;
+        const canvasRatio = cw / ch;
+        let drawW, drawH;
+        if (videoRatio > canvasRatio) {
+          drawH = ch;
+          drawW = ch * videoRatio;
+        } else {
+          drawW = cw;
+          drawH = cw / videoRatio;
+        }
+        const offsetX = (cw - drawW) / 2;
+        const offsetY = (ch - drawH) / 2;
+
+        ctx.save();
+        ctx.translate(cw, 0);
+        ctx.scale(-1, 1); // 좌우 반전
+        ctx.drawImage(videoElement.value, -offsetX, offsetY, drawW, drawH);
+        ctx.restore();
+      }
+
+      webcamFallbackId = requestAnimationFrame(drawWebcam);
+    };
+
+    webcamFallbackId = requestAnimationFrame(drawWebcam);
+  }, 3000); // 3초 대기 후 활성화
+};
+
+const stopWebcamFallback = () => {
+  webcamFallbackRunning = false;
+  if (webcamFallbackId) {
+    cancelAnimationFrame(webcamFallbackId);
+    webcamFallbackId = null;
+  }
 };
 
 // 차트 데이터 업데이트 (폴백 모드용)
@@ -1194,6 +1271,7 @@ const handleExit = async () => {
     socket.value.close();
   }
   stopFrameSendingLoop(); // [New] 프레임 전송 중지
+  stopWebcamFallback(); // 웹캠 폴백 정리
 
   router.push("/lobby");
 };
@@ -1214,6 +1292,8 @@ onMounted(async () => {
     // 프론트에서 캡처한 프레임을 WebSocket → 백엔드 → Redis로 전달해야 함
     await startWebcam();
     connectWebSocket();
+    // [Fix] 웹캠 폴백 시작: 3초 후에도 AI 프레임 없으면 웹캠 직접 표시
+    startWebcamCanvasFallback();
     // WebSocket 연결 후 AI 시작 (순서 중요!)
     setTimeout(async () => {
       await startAIInference();
@@ -1260,6 +1340,7 @@ onUnmounted(async () => {
     socket.value.close();
   }
   stopFrameSendingLoop(); // [New] 프레임 전송 중지
+  stopWebcamFallback(); // 웹캠 폴백 정리
 
   // Canvas 및 Image 객체 정리
   frameImage = null;
