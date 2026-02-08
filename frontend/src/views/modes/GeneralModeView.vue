@@ -7,11 +7,12 @@
       :class="{ 'hidden': !hasAIFrame && !useRealData }"
     ></canvas>
 
-    <!-- 2. 로컬 웹캠 피드 (AI 프레임 도착 전까지 표시, 도착 후 숨김) -->
+    <!-- 2. 로컬 웹캠 피드 (항상 렌더링 유지 - drawImage 소스로 사용) -->
+    <!-- [Fix] display:none 대신 visibility:hidden 사용 → 비디오 디코딩 파이프라인 유지 -->
     <video
       ref="videoElement"
       class="webcam-feed"
-      :class="{ 'hidden': hasAIFrame }"
+      :class="{ 'webcam-behind': hasAIFrame }"
       autoplay
       playsinline
       muted
@@ -358,6 +359,8 @@ let frameLoopActive = false;         // 프레임 루프 활성화 여부
 // 웹캠 폴백 렌더링 (AI 프레임이 없을 때 원본 웹캠 표시)
 let webcamFallbackId = null;         // requestAnimationFrame ID
 let webcamFallbackRunning = false;   // 폴백 루프 활성화 여부
+let lastAIFrameTime = 0;            // [Fix] 마지막 AI 프레임 수신 시간 (watchdog용)
+let frameWatchdogId = null;          // [Fix] watchdog 타이머 ID
 
 // 세션 정보 (Session Info)
 const sessionId = ref(null);
@@ -1041,6 +1044,9 @@ const renderAIFrame = (base64Frame) => {
   // Canvas나 Image가 없으면 스킵
   if (!canvasElement.value || !frameImage) return;
 
+  // [Fix] AI 프레임 수신 시간 기록 (watchdog용)
+  lastAIFrameTime = Date.now();
+
   // [Fix] AI 프레임 도착 → 웹캠 폴백 중단
   if (webcamFallbackRunning) {
     console.log("[Fallback] AI frames arrived - switching to AI feed");
@@ -1149,6 +1155,72 @@ const stopWebcamFallback = () => {
   if (webcamFallbackId) {
     cancelAnimationFrame(webcamFallbackId);
     webcamFallbackId = null;
+  }
+};
+
+// ============================================================
+// [Fix] AI 프레임 Watchdog — 프레임 중단 시 웹캠 자동 복구
+// - 3초 동안 AI 프레임이 없으면 웹캠 fallback 재시작
+// - AI 프레임이 다시 오면 자동으로 fallback 중단
+// ============================================================
+const WATCHDOG_INTERVAL = 2000;  // 2초마다 체크
+const WATCHDOG_TIMEOUT = 3000;   // 3초 무응답 시 복구
+
+const startFrameWatchdog = () => {
+  if (frameWatchdogId) return; // 이미 실행 중
+
+  frameWatchdogId = setInterval(() => {
+    if (!lastAIFrameTime) return; // 아직 첫 프레임 안 옴
+
+    const elapsed = Date.now() - lastAIFrameTime;
+    if (elapsed > WATCHDOG_TIMEOUT && !webcamFallbackRunning) {
+      console.log(`[Watchdog] No AI frames for ${(elapsed/1000).toFixed(1)}s — restarting webcam fallback`);
+      // 캔버스 초기화 (투명하게) → 뒤의 비디오가 보이도록
+      if (canvasElement.value) {
+        const ctx = canvasElement.value.getContext('2d', { alpha: false });
+        ctx.clearRect(0, 0, canvasElement.value.width, canvasElement.value.height);
+      }
+      // 웹캠 fallback 즉시 재시작 (3초 대기 없이)
+      webcamFallbackRunning = true;
+      hasAIFrame.value = true; // 로딩 스피너 숨기기
+
+      const canvas = canvasElement.value;
+      if (!canvas || !videoElement.value) return;
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const drawWebcamWatchdog = () => {
+        if (!webcamFallbackRunning) return;
+        if (videoElement.value && videoElement.value.readyState >= 2) {
+          const cw = window.innerWidth;
+          const ch = window.innerHeight;
+          if (canvas.width !== cw || canvas.height !== ch) {
+            canvas.width = cw;
+            canvas.height = ch;
+          }
+          const videoRatio = videoElement.value.videoWidth / videoElement.value.videoHeight;
+          const canvasRatio = cw / ch;
+          let drawW, drawH;
+          if (videoRatio > canvasRatio) { drawH = ch; drawW = ch * videoRatio; }
+          else { drawW = cw; drawH = cw / videoRatio; }
+          const offsetX = (cw - drawW) / 2;
+          const offsetY = (ch - drawH) / 2;
+          ctx.save();
+          ctx.translate(cw, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(videoElement.value, -offsetX, offsetY, drawW, drawH);
+          ctx.restore();
+        }
+        webcamFallbackId = requestAnimationFrame(drawWebcamWatchdog);
+      };
+      webcamFallbackId = requestAnimationFrame(drawWebcamWatchdog);
+    }
+  }, WATCHDOG_INTERVAL);
+};
+
+const stopFrameWatchdog = () => {
+  if (frameWatchdogId) {
+    clearInterval(frameWatchdogId);
+    frameWatchdogId = null;
   }
 };
 
@@ -1272,6 +1344,7 @@ const handleExit = async () => {
   }
   stopFrameSendingLoop(); // [New] 프레임 전송 중지
   stopWebcamFallback(); // 웹캠 폴백 정리
+  stopFrameWatchdog();  // [Fix] watchdog 정리
 
   router.push("/lobby");
 };
@@ -1294,6 +1367,8 @@ onMounted(async () => {
     connectWebSocket();
     // [Fix] 웹캠 폴백 시작: 3초 후에도 AI 프레임 없으면 웹캠 직접 표시
     startWebcamCanvasFallback();
+    // [Fix] AI 프레임 watchdog 시작 — 프레임 중단 시 자동 웹캠 복구
+    startFrameWatchdog();
     // WebSocket 연결 후 AI 시작 (순서 중요!)
     setTimeout(async () => {
       await startAIInference();
@@ -1341,6 +1416,7 @@ onUnmounted(async () => {
   }
   stopFrameSendingLoop(); // [New] 프레임 전송 중지
   stopWebcamFallback(); // 웹캠 폴백 정리
+  stopFrameWatchdog();  // [Fix] watchdog 정리
 
   // Canvas 및 Image 객체 정리
   frameImage = null;
@@ -1399,6 +1475,16 @@ onUnmounted(async () => {
 /* Hidden 클래스 */
 .hidden {
   display: none !important;
+}
+
+/* [Fix] 웹캠 비디오는 display:none 대신 visibility:hidden 사용
+   → 브라우저가 비디오 디코딩을 계속하므로 drawImage()가 최신 프레임을 가져올 수 있음 */
+.webcam-behind {
+  visibility: hidden !important;
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
 }
 
 /* AI 로딩 상태 */
