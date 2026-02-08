@@ -79,7 +79,7 @@ from config import (
 )
 from accuracy_scorer import get_accuracy_scorer
 from emg_predictor import get_emg_predictor
-from error_classifier import get_error_classifier
+from error_classifier import get_error_classifier, angle_3d
 
 
 # ============================================================
@@ -126,9 +126,9 @@ class SetData:
         """세트 전체 데미지 합산 (정수)"""
         return sum(rep.get_damage() for rep in self.reps)
 
-    def is_complete(self) -> bool:
-        """세트 완료 여부 (3회)"""
-        return len(self.reps) >= REPS_PER_SET
+    def is_complete(self, target_reps: int = REPS_PER_SET) -> bool:
+        """세트 완료 여부"""
+        return len(self.reps) >= target_reps
 
     def reset(self):
         """세트 데이터 초기화"""
@@ -245,24 +245,24 @@ class RealtimeExerciseRunner:
         self.set_data = SetData()
         self.session_data = SessionData()
 
-        # [Fix] Redis ConnectionPool 명시 설정 — 다수 데몬 스레드가 동시 접근하므로
-        # max_connections로 커넥션 수 제한, 재사용 보장
-        self._redis_pool = redis.ConnectionPool(
-            host=REDIS_HOST, port=REDIS_PORT,
-            decode_responses=True, max_connections=10,
+        # Redis 클라이언트 (커넥션 풀 + 재시도 설정)
+        # 다수 데몬 스레드가 동시에 Redis에 접근하므로 풀 필수
+        redis_pool = redis.ConnectionPool(
+            host=REDIS_HOST,
+            port=REDIS_PORT,
+            decode_responses=True,
+            max_connections=10,           # 메인 루프 + 데몬 스레드 동시 접근 대응
+            socket_timeout=3,             # 소켓 읽기 타임아웃 (초)
+            socket_connect_timeout=2,     # 연결 타임아웃 (초)
+            retry_on_timeout=True,        # 타임아웃 시 자동 재시도
+            health_check_interval=30,     # 30초마다 연결 상태 체크
         )
-        self.redis_client = redis.Redis(connection_pool=self._redis_pool)
-
-        # [Fix] 바이너리 클라이언트도 별도 ConnectionPool 사용
-        self._redis_binary_pool = redis.ConnectionPool(
-            host=REDIS_HOST, port=REDIS_PORT,
-            decode_responses=False, max_connections=5,
-        )
-        self.redis_binary = redis.Redis(connection_pool=self._redis_binary_pool)
+        self.redis_client = redis.Redis(connection_pool=redis_pool)
 
         # 상태 추적
         self.prev_phase = "UNKNOWN"
         self._data_push_counter = 0  # 데이터 RPUSH 간격 카운터
+        self._send_lock = threading.Lock()  # 스레드 안전 카운터 보호
         self.seen_bottom = False
         self.is_running = False
         self.rep_in_progress = False
@@ -281,6 +281,7 @@ class RealtimeExerciseRunner:
 
     _send_success_count = 0
     _send_fail_count = 0
+    _class_lock = threading.Lock()  # 클래스 레벨 카운터 보호
 
     def send_to_frontend(
         self,
@@ -339,24 +340,23 @@ class RealtimeExerciseRunner:
             # ============================================================
             # 트랙 2: 운동 데이터 → Redis RPUSH (N프레임마다, 쓰기 부하 감소)
             # ============================================================
-            self._data_push_counter += 1
-            if self._data_push_counter >= DATA_PUSH_INTERVAL:
-                self._data_push_counter = 0
+            with self._send_lock:
+                self._data_push_counter += 1
+                should_push = self._data_push_counter >= DATA_PUSH_INTERVAL
+                if should_push:
+                    self._data_push_counter = 0
 
+            if should_push:
                 data_key = f"{REDIS_DATA_KEY}:{self.user_id}:{self.session_id}"
 
                 try:
-                    # 오류 정보 포함
+                    # 오류 정보 포함 (스레드 안전: 로컬 복사본 사용)
                     error_data = {}
-                    if self.last_error_result:
+                    error_snapshot = self.last_error_result
+                    if error_snapshot:
                         error_data = {
-                            "errors": {
-                                k: float(round(v, 3))
-                                for k, v in self.last_error_result.items()
-                            },
-                            "error_detected": bool(
-                                any(v > 0.5 for v in self.last_error_result.values())
-                            ),
+                            "errors": {k: float(round(v, 3)) for k, v in error_snapshot.items()},
+                            "error_detected": bool(any(v > 0.5 for v in error_snapshot.values())),
                         }
 
                     metric_dict = {
@@ -408,25 +408,54 @@ class RealtimeExerciseRunner:
                         )
                         sys.stdout.flush()
 
-            # 성공 카운트
-            RealtimeExerciseRunner._send_success_count += 1
-            if RealtimeExerciseRunner._send_success_count == 1:
-                print(
-                    f"[Redis Direct] First successful write: frame={frame_key if frame is not None else 'N/A'}"
-                )
-            if RealtimeExerciseRunner._send_success_count % 100 == 0:
-                print(
-                    f"[Redis Direct] Wrote {RealtimeExerciseRunner._send_success_count} frames successfully"
-                )
+            # 성공 카운트 (스레드 안전)
+            with RealtimeExerciseRunner._class_lock:
+                RealtimeExerciseRunner._send_success_count += 1
+                count = RealtimeExerciseRunner._send_success_count
+            if count == 1:
+                print(f"[Redis Direct] First successful write: frame={frame_key if frame is not None else 'N/A'}")
+            if count % 100 == 0:
+                print(f"[Redis Direct] Wrote {count} frames successfully")
 
         except redis.RedisError as e:
-            RealtimeExerciseRunner._send_fail_count += 1
-            if RealtimeExerciseRunner._send_fail_count <= 5:
+            with RealtimeExerciseRunner._class_lock:
+                RealtimeExerciseRunner._send_fail_count += 1
+                fail_count = RealtimeExerciseRunner._send_fail_count
+            if fail_count <= 5:
                 print(f"[ERROR] Redis write failed: {e}")
         except Exception as e:
-            RealtimeExerciseRunner._send_fail_count += 1
-            if RealtimeExerciseRunner._send_fail_count <= 5:
+            with RealtimeExerciseRunner._class_lock:
+                RealtimeExerciseRunner._send_fail_count += 1
+                fail_count = RealtimeExerciseRunner._send_fail_count
+            if fail_count <= 5:
                 print(f"[ERROR] Send failed: {e}")
+
+    def publish_rep_to_unity(self, rep_count: int, rep_damage: int, max_emg: int, max_accuracy: int):
+        """
+        [Unity] 1회(Rep) 완료 시 Redis Publish → 자동 공격 트리거
+
+        데이터: 해당 Rep의 데미지 + 근활성도 → 보스 HP 감소 + 공격 애니메이션
+        """
+        try:
+            channel = f"{REDIS_CHANNEL_PREFIX}:{self.user_id}"
+
+            message = {
+                "type": "REP_COMPLETE",
+                "user_id": int(self.user_id),
+                "session_id": str(self.session_id),
+                "rep_count": int(rep_count),
+                "set_count": int(self.session_data.total_sets + 1),
+                "rep_damage": int(rep_damage),
+                "max_emg": int(max_emg),
+                "max_accuracy": int(max_accuracy),
+                "timestamp": datetime.now().isoformat()
+            }
+
+            self.redis_client.publish(channel, json.dumps(message))
+            print(f"[Redis] REP_COMPLETE → {channel}: rep={rep_count}, dmg={rep_damage}, emg={max_emg}, acc={max_accuracy}")
+
+        except redis.RedisError as e:
+            print(f"[ERROR] Redis REP_COMPLETE publish failed: {e}")
 
     def publish_to_unity(self, total_damage: int, set_count: int):
         """
@@ -439,15 +468,15 @@ class RealtimeExerciseRunner:
 
             message = {
                 "type": "SET_COMPLETE",
-                "user_id": self.user_id,
-                "session_id": self.session_id,
-                "set_count": set_count,
-                "total_damage": total_damage,  # 정수!
-                "timestamp": datetime.now().isoformat(),
+                "user_id": int(self.user_id),
+                "session_id": str(self.session_id),
+                "set_count": int(set_count),
+                "total_damage": int(total_damage),
+                "timestamp": datetime.now().isoformat()
             }
 
             self.redis_client.publish(channel, json.dumps(message))
-            print(f"[Redis] Published to {channel}: damage={total_damage}")
+            print(f"[Redis] SET_COMPLETE → {channel}: damage={total_damage}")
 
         except redis.RedisError as e:
             print(f"[ERROR] Redis publish failed: {e}")
@@ -583,13 +612,26 @@ class RealtimeExerciseRunner:
         print(f"[Rep] Started (Set {self.session_data.total_sets + 1})")
 
     def on_rep_complete(self):
-        """Rep 완료 시 호출"""
+        """Rep 완료 시 호출 → Unity에 REP_COMPLETE 신호 발송"""
+        # complete_rep() 전에 피크값을 가져옴 (complete 후 current_rep이 None이 됨)
+        rep_max_emg = self.set_data.current_rep.max_emg if self.set_data.current_rep else 0
+        rep_max_accuracy = self.set_data.current_rep.max_accuracy if self.set_data.current_rep else 0
+        rep_damage = self.set_data.current_rep.get_damage() if self.set_data.current_rep else 0
+
         self.set_data.complete_rep()
         self.session_data.total_reps += 1
         self.rep_in_progress = False
 
         current_reps = len(self.set_data.reps)
-        print(f"[Rep] Completed: {current_reps}/{self.target_reps}")
+        print(f"[Rep] Completed: {current_reps}/{self.target_reps} "
+              f"(EMG={rep_max_emg}, Acc={rep_max_accuracy}, Dmg={rep_damage})")
+
+        # Unity에 REP_COMPLETE 발송 (백그라운드 스레드 — 메인 루프 블로킹 방지)
+        threading.Thread(
+            target=self.publish_rep_to_unity,
+            args=(current_reps, rep_damage, rep_max_emg, rep_max_accuracy),
+            daemon=True
+        ).start()
 
         # 세트 완료 체크 — 즉시 리셋하지 않고 플래그만 설정
         # (send_to_frontend에서 "target_reps/target_reps" 상태를 보낸 후 리셋)
@@ -809,9 +851,9 @@ class RealtimeExerciseRunner:
     }
     # 운동별 임계값: (HIGH, LOW) - 표시 EMG 기준
     EMG_THRESHOLD_MAP = {
-        "dumbbell_curl": (40, 30),  # 40% 이상 → 활성, 30% 이하 → 1회 완료
-        "squat": (50, 30),  # 50% 이상 → 활성, 30% 이하 → 1회 완료
-        "side_lunge": (50, 30),  # 50% 이상 → 활성, 30% 이하 → 1회 완료
+        "dumbbell_curl": (40, 20),  # 40% 이상 → 활성, 20% 이하 → 1회 완료
+        "squat": (40, 20),          # 40% 이상 → 활성, 20% 이하 → 1회 완료
+        "side_lunge": (40, 20),     # 40% 이상 → 활성, 20% 이하 → 1회 완료
     }
 
     # 디버그 카운터
@@ -823,14 +865,12 @@ class RealtimeExerciseRunner:
     def _update_rep_state(self, phase: str, avg_emg: float = 0):
         """Rep 상태 업데이트 (EMG 기반)
 
-        표시 근활성도가 HIGH 이상 올라간 후 LOW 이하로 떨어지면 1회 카운트.
+        표시 근활성도가 40% 이상 올라간 후 20% 이하로 떨어지면 1회 카운트.
         DB 저장값(raw EMG)은 변경 없음, 횟수 인식용 스케일만 적용.
-        쿨다운: 1회 완료 후 0.5초간 다음 횟수 시작 방지 (노이즈 필터링)
+        쿨다운: 1회 완료 후 1.5초간 다음 횟수 시작 방지 (노이즈 필터링)
         """
         scale = self.EMG_DISPLAY_SCALE_MAP.get(self.exercise_type, 3)
-        high_thresh, low_thresh = self.EMG_THRESHOLD_MAP.get(
-            self.exercise_type, (50, 30)
-        )
+        high_thresh, low_thresh = self.EMG_THRESHOLD_MAP.get(self.exercise_type, (40, 20))
         displayed_emg = avg_emg * scale
 
         # [DEBUG] 횟수 인식 상태 로깅
@@ -845,7 +885,7 @@ class RealtimeExerciseRunner:
                 f"thresh=({high_thresh},{low_thresh}), seen_bottom={self.seen_bottom}, in_progress={self.rep_in_progress}"
             )
 
-        # 쿨다운 체크: 마지막 횟수 완료 후 0.5초 이내면 새 횟수 시작 안 함
+        # 쿨다운 체크: 마지막 횟수 완료 후 1.5초 이내면 새 횟수 시작 안 함
         current_time = time.time()
         in_cooldown = (
             current_time - self._last_rep_complete_time
@@ -1154,29 +1194,34 @@ class RealtimeExerciseRunner:
                 phase = "UNKNOWN"
 
                 if results.pose_landmarks:
-                    # 픽셀 좌표 (오류 검출, Phase 추론용)
-                    landmarks = [
-                        [lm.x * w, lm.y * h, lm.z * w]
-                        for lm in results.pose_landmarks.landmark
-                    ]
-                    # 정규화 좌표 (EMG 예측용 - 학습 데이터 스케일과 일치)
-                    landmarks_norm = [
-                        [lm.x, lm.y, lm.z] for lm in results.pose_landmarks.landmark
-                    ]
+                    try:
+                        # 픽셀 좌표 (오류 검출, Phase 추론용)
+                        landmarks = [
+                            [lm.x * w, lm.y * h, lm.z * w]
+                            for lm in results.pose_landmarks.landmark
+                        ]
+                        # 정규화 좌표 (EMG 예측용 - 학습 데이터 스케일과 일치)
+                        landmarks_norm = [
+                            [lm.x, lm.y, lm.z]
+                            for lm in results.pose_landmarks.landmark
+                        ]
 
-                    left_emg, right_emg, accuracy, phase = self.process_frame(
-                        landmarks, landmarks_norm, w, h
-                    )
+                        left_emg, right_emg, accuracy, phase = self.process_frame(landmarks, landmarks_norm, w, h)
 
-                    # 평균 EMG (피크 계산용)
-                    avg_emg = (left_emg + right_emg) // 2
+                        # 평균 EMG (피크 계산용)
+                        avg_emg = (left_emg + right_emg) // 2
 
-                    # 피크값 업데이트
-                    if self.rep_in_progress:
-                        self.set_data.update_peak(avg_emg, accuracy)
+                        # 피크값 업데이트
+                        if self.rep_in_progress:
+                            self.set_data.update_peak(avg_emg, accuracy)
 
-                    # 세션 데이터 누적
-                    self.session_data.add_frame_data(avg_emg, accuracy)
+                        # 세션 데이터 누적
+                        self.session_data.add_frame_data(avg_emg, accuracy)
+                    except Exception as frame_err:
+                        # [Fix] 개별 프레임 처리 실패 시 루프 계속 진행 (추론 중단 방지)
+                        if frame_count % 100 == 0:
+                            print(f"[WARN] Frame processing error (non-fatal): {type(frame_err).__name__}: {frame_err}")
+                            sys.stdout.flush()
 
                 # 스켈레톤 좌표 추출 (프론트엔드 오버레이용)
                 # JPEG 인코딩 없이 좌표만 전송 → 영상은 프론트엔드 Video 직접 표시
@@ -1195,32 +1240,25 @@ class RealtimeExerciseRunner:
                     per_set_reps = len(self.set_data.reps)
                     current_set = self.session_data.total_sets + 1
 
-                    # 거울 모드 보정: L/R EMG 교환
-                    # frame=None → JPEG 인코딩 스킵, skeleton 좌표로 프론트에서 오버레이
+                    # 거울 모드 보정: 화면이 좌우 반전되므로 사용자 시점에서
+                    # 화면 왼쪽=실제 오른쪽, 화면 오른쪽=실제 왼쪽 → L/R EMG 교환
+                    # [Fix] 프레임을 복사하여 스레드에 전달 (원본 참조 경합 방지)
+                    frame_copy = frame.copy()
                     threading.Thread(
                         target=self.send_to_frontend,
-                        args=(
-                            right_emg,
-                            left_emg,
-                            accuracy,
-                            per_set_reps,
-                            current_set,
-                            None,
-                            phase,
-                            skeleton_data,
-                        ),
-                        daemon=True,
+                        args=(right_emg, left_emg, accuracy, per_set_reps,
+                              current_set, frame_copy, phase),
+                        daemon=True
                     ).start()
                     last_send_time = current_time
 
                     # 전송 후 pending 세트 완료 처리 (프론트가 target/target 상태를 볼 수 있도록)
-                    # [Fix] on_set_complete() 내부의 redis.publish()가 동기 블로킹이므로
-                    # 백그라운드 스레드에서 실행하여 메인 추론 루프 지연 방지
+                    # [Fix] 메인 루프 블로킹 방지: 세트 완료 처리를 백그라운드 스레드에서 실행
                     if self._pending_set_complete:
                         self._pending_set_complete = False
                         threading.Thread(
                             target=self.on_set_complete,
-                            daemon=True,
+                            daemon=True
                         ).start()
 
                 frame_count += 1

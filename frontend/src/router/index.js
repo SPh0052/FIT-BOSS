@@ -4,7 +4,7 @@ import AuthCallbackView from '../views/users/AuthCallbackView.vue'
 import OnboardingView from '../views/users/OnboardingView.vue'
 import LobbyView from '../views/users/LobbyView.vue'
 import MyPageView from '../views/users/MyPageView.vue'
-import RankingVIew from '../views/game/RankingVIew.vue'
+import RankingView from '../views/game/RankingView.vue'
 import MuscleSyncView from '../views/health/MuscleSyncView.vue'
 
 
@@ -41,7 +41,7 @@ const router = createRouter({
         {
             path: '/rank',
             name: 'rank',
-            component: RankingVIew
+            component: RankingView
         },
         {
             path: '/muscle-sync',

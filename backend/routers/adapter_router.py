@@ -402,15 +402,22 @@ def run_training_subprocess(user_id: int):
             }
             logger.info(f"학습 완료: user_id={user_id}")
 
-            # Redis Pub/Sub로 리로드 신호 발행
+            # Redis Pub/Sub로 리로드 신호 발행 (sync 함수이므로 sync redis 사용)
             try:
+                import redis as sync_redis
+                from db.config import settings
+                sync_r = sync_redis.Redis(
+                    host=settings.REDIS_HOST, port=settings.REDIS_PORT,
+                    db=settings.REDIS_DB, decode_responses=True
+                )
                 reload_message = json.dumps({
                     'user_id': user_id,
                     'action': 'reload',
                     'adapter_path': os.path.join(backend_adapter_dir, 'adapter.pth'),
                     'timestamp': datetime.now().isoformat()
                 })
-                redis_client.publish(ADAPTER_RELOAD_CHANNEL, reload_message)
+                sync_r.publish(ADAPTER_RELOAD_CHANNEL, reload_message)
+                sync_r.close()
                 logger.info(f"Redis 리로드 신호 발행: user_id={user_id}, channel={ADAPTER_RELOAD_CHANNEL}")
             except Exception as redis_err:
                 logger.warning(f"Redis 발행 실패 (무시됨): {redis_err}")

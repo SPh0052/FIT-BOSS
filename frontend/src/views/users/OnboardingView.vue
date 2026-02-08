@@ -101,7 +101,6 @@ import Swal from 'sweetalert2';
 const router = useRouter();
 
 const profile = reactive({
-  name: '',
   gender: null,
   height: null,
   weight: null

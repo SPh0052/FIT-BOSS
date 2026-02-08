@@ -92,7 +92,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 const REDIRECT_URI = import.meta.env.VITE_GOOGLE_REDIRECT_URI;
@@ -105,12 +105,13 @@ const handleGoogleLogin = () => {
 const typingText = ref('');
 const fullText = "SYSTEM READY! WELCOME, NEW CHALLENGER!";
 let i = 0;
+let typingTimerId = null;
 
 const typeWriter = () => {
   if (i < fullText.length) {
     typingText.value += fullText.charAt(i);
     i++;
-    setTimeout(typeWriter, 40);
+    typingTimerId = setTimeout(typeWriter, 40);
   }
 };
 
@@ -130,6 +131,10 @@ const getParticleStyle = (n) => {
 
 onMounted(() => {
   typeWriter();
+});
+
+onUnmounted(() => {
+  if (typingTimerId) clearTimeout(typingTimerId);
 });
 </script>
 

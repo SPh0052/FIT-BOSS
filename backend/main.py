@@ -72,15 +72,24 @@ load_dotenv()
 # 스케줄러 함수 - 주간 랭킹 초기화
 # ==========================================
 def reset_weekly_ranking_job():
-    """매주 월요일 오전 9시에 실행: 모든 점수/클리어 기록 초기화"""
+    """매주 월요일 오전 9시에 실행: 지난 주 점수/클리어 기록 초기화"""
+    from datetime import datetime, timedelta
+
     db: Session = SessionLocal()
     try:
-        db.query(GameLog).update({
+        # 지난 주 범위 계산 (오늘이 월요일이므로 7일 전 ~ 오늘 00:00)
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        last_week_start = today - timedelta(days=7)
+
+        db.query(GameLog).filter(
+            GameLog.played_at >= last_week_start,
+            GameLog.played_at < today
+        ).update({
             GameLog.score: 0,
             GameLog.is_clear: False
         })
         db.commit()
-        print("[Scheduler] Weekly ranking reset completed")
+        print("[Scheduler] Weekly ranking reset completed (last week only)")
     except Exception as e:
         print(f"[Scheduler Error] {e}")
         db.rollback()

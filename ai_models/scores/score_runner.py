@@ -15,12 +15,17 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PARENT_DIR = os.path.dirname(SCRIPT_DIR)
 sys.path.insert(0, os.path.join(PARENT_DIR, "Feedback"))
 
-from label_curl_3d import (
-    normalize_pts, angle_3d,
-    classify_phase, count_reps, compute_features,
-    SIDE,
-)
-from engine import load_profile, score_rep, score_set, calc_calories
+try:
+    from label_curl_3d import (
+        normalize_pts, angle_3d,
+        classify_phase, count_reps, compute_features,
+        SIDE,
+    )
+    from engine import load_profile, score_rep, score_set, calc_calories
+except ImportError as e:
+    print(f"[score_runner] WARNING: Feedback 모듈 로드 실패: {e}")
+    print(f"[score_runner] Feedback/ 디렉토리에 label_curl_3d.py, engine.py가 필요합니다.")
+    sys.exit(1)
 
 PREFIX = "R" if SIDE == "Right" else "L"
 

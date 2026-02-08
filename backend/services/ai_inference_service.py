@@ -57,6 +57,7 @@ class AIProcessInfo:
     session_id: str
     started_at: datetime
     camera_index: int = 0
+    log_handle: Optional[object] = None
 
 
 class AIInferenceService:
@@ -201,7 +202,6 @@ class AIInferenceService:
             print(f"[AIService] Python executable: {python_exe}")
             print(f"[AIService] Python exists: {os.path.exists(python_exe)}")
 
-            camera_mode = "redis"
             # Python 실행 명령 구성
             cmd = [
                 python_exe,  # Conda/가상환경 Python 절대 경로
@@ -209,7 +209,7 @@ class AIInferenceService:
                 "--exercise", exercise_type,
                 "--user_id", str(user_id),
                 "--session_id", session_id,
-                "--camera", camera_mode,
+                "--camera", str(camera_index),
                 "--target_reps", str(target_reps),
             ]
 
@@ -251,14 +251,15 @@ class AIInferenceService:
             )
             print(f"[AIService] Subprocess created with PID: {process.pid}")
 
-            # 프로세스 정보 저장
+            # 프로세스 정보 저장 (log_handle 포함 - 종료 시 닫기 위해)
             self.active_processes[user_id] = AIProcessInfo(
                 process=process,
                 user_id=user_id,
                 exercise_type=exercise_type,
                 session_id=session_id,
                 started_at=datetime.now(),
-                camera_index=camera_index
+                camera_index=camera_index,
+                log_handle=log_handle
             )
 
             print(f"[AIService] Process started for user {user_id}: PID={process.pid}")
@@ -367,6 +368,13 @@ class AIInferenceService:
                     process.kill()
                     process.wait()
 
+            # 로그 파일 핸들 닫기
+            if proc_info.log_handle:
+                try:
+                    proc_info.log_handle.close()
+                except Exception:
+                    pass
+
             # 목록에서 제거
             del self.active_processes[user_id]
 
@@ -379,6 +387,12 @@ class AIInferenceService:
             print(f"[AIService] Error stopping process: {e}")
             # 에러가 나도 목록에서는 제거
             if user_id in self.active_processes:
+                proc_info = self.active_processes[user_id]
+                if proc_info.log_handle:
+                    try:
+                        proc_info.log_handle.close()
+                    except Exception:
+                        pass
                 del self.active_processes[user_id]
             return {
                 "success": False,
