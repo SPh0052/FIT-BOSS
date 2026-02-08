@@ -259,6 +259,18 @@ class RealtimeExerciseRunner:
         )
         self.redis_client = redis.Redis(connection_pool=redis_pool)
 
+        # 바이너리 전용 Redis 클라이언트 (프레임 읽기용 - JPEG 바이너리는 UTF-8 디코딩 불가)
+        redis_binary_pool = redis.ConnectionPool(
+            host=REDIS_HOST,
+            port=REDIS_PORT,
+            decode_responses=False,
+            max_connections=3,
+            socket_timeout=3,
+            socket_connect_timeout=2,
+            retry_on_timeout=True,
+        )
+        self.redis_binary = redis.Redis(connection_pool=redis_binary_pool)
+
         # 상태 추적
         self.prev_phase = "UNKNOWN"
         self._data_push_counter = 0  # 데이터 RPUSH 간격 카운터
@@ -1072,8 +1084,8 @@ class RealtimeExerciseRunner:
 
                 # [Step 1] 프레임 획득 (Redis 또는 Webcam)
                 if is_redis_mode:
-                    # Redis에서 최신 이미지 바이너리 가져오기
-                    frame_data = self.redis_client.get(self.stream_key)
+                    # Redis에서 최신 이미지 바이너리 가져오기 (decode_responses=False 클라이언트 사용)
+                    frame_data = self.redis_binary.get(self.stream_key)
 
                     if frame_data:
                         try:
