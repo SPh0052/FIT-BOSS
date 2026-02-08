@@ -985,7 +985,10 @@ class RealtimeExerciseRunner:
                 "[ERROR] This usually means your mediapipe installation is broken or incompatible with installed protobuf."
             )
             print(
-                "[ERROR] Try: pip install --force-reinstall mediapipe protobuf==3.20.3"
+                "[ERROR] For Python 3.12, try: pip install --force-reinstall mediapipe==0.10.14 protobuf==4.25.3"
+            )
+            print(
+                "[ERROR] Note: protobuf 3.20.3 does NOT support Python 3.12, protobuf 5.x breaks MediaPipe"
             )
             sys.stdout.flush()
             return

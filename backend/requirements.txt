@@ -20,12 +20,15 @@ redis
 
 # AI & Computer Vision
 numpy
-# mediapipe 0.10.14 is the latest stable that works well
-mediapipe>=0.10.14
+# mediapipe 0.10.14 supports Python 3.12
+mediapipe==0.10.14
 # headless version avoids X11 dependencies on server
-opencv-python-headless
-# Compatible protobuf version for MediaPipe
-protobuf==3.20.3
+opencv-python-headless==4.8.1.78
+# [FIX] Protobuf 4.25.3 for Python 3.12 compatibility
+# - Protobuf 3.20.3: No wheels for Python 3.12
+# - Protobuf 5.x: breaks MediaPipe solutions
+# - Protobuf 4.25.3: works with Python 3.12 + MediaPipe
+protobuf==4.25.3
 # Pillow for image processing
 pillow
 

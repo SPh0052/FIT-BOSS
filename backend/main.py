@@ -168,7 +168,9 @@ app.include_router(game_router.router)                                     # /ap
 app.include_router(rank_router.router, tags=["Ranking"])                   # /api/v1/game/ranking/*
 app.include_router(sensor_router.router)                                   # /ws/sensor
 app.include_router(llm_router.router)                                      # /api/v1/llm/*
-app.include_router(realtime_router.router, prefix="/api/v1")                                 # /ws/exercise/* & /api/v1/realtime/*
+# [Fix] realtime_router는 WebSocket(/ws/*)과 REST API(/api/v1/realtime/*)를 모두 포함
+# prefix 없이 등록하여 WebSocket 경로가 /ws/exercise/{user_id}가 되도록 함
+app.include_router(realtime_router.router)                                 # /ws/exercise/* & /api/v1/realtime/*
 app.include_router(adapter_router.router)                                  # /api/v1/adapter/*
 
 # ==========================================
