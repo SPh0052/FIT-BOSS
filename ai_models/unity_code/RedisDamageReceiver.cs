@@ -14,29 +14,29 @@ public class RedisDamageReceiver : MonoBehaviour
     [Header("⚔️ 참조 객체")]
     public MagicTester magicTester;
 
-    // [수정] 외부(NetworkManager)에서 주소와 채널을 넣어주면 연결을 시작함
+    // [핵심 추가] 이 함수가 있어야 NetworkManager의 에러가 사라집니다.
     public void InitializeAndConnect(string address, string channel)
     {
         this.redisAddress = address;
         this.channelName = channel;
         
-        Debug.Log($"[Redis] 설정 로드: {redisAddress}, 채널: {channelName}");
+        Debug.Log($"[Redis] 설정 로드 완료: {redisAddress}, 채널: {channelName}");
         
-        if (redis != null) redis.Close(); // 기존 연결이 있다면 정리
+        // 기존 연결이 있다면 닫기
+        if (redis != null) redis.Close();
+        
         ConnectToRedis();
     }
 
     void Start()
     {
-        // 배포 버전에서는 NetworkManager가 호출해주므로 여기서는 아무것도 하지 않거나, 
-        // 로컬 테스트용으로만 남겨둡니다.
+        // 이제 NetworkManager가 호출해주므로 Start는 비워둡니다.
     }
 
     void ConnectToRedis()
     {
         try
         {
-            // abortConnect=false: 서버가 당장 꺼져있어도 클라이언트가 오류로 멈추지 않게 함
             redis = ConnectionMultiplexer.Connect(redisAddress + ",abortConnect=false");
             sub = redis.GetSubscriber();
 
@@ -56,7 +56,7 @@ public class RedisDamageReceiver : MonoBehaviour
                     }
                     else if (msgType == "SET_COMPLETE")
                     {
-                        damage = 0; // 세트 완료 시에는 중복 공격 방지
+                        damage = 0; 
                     }
                     else
                     {
@@ -87,3 +87,7 @@ public class RedisDamageReceiver : MonoBehaviour
         if (redis != null) redis.Close();
     }
 }
+
+// 메시지 파싱을 위한 클래스들
+[Serializable] public class BaseMessage { public string type; }
+[Serializable] public class RepCompleteData { public int rep_damage; }
