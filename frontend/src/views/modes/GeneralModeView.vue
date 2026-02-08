@@ -7,12 +7,11 @@
       :class="{ 'hidden': !hasAIFrame && !useRealData }"
     ></canvas>
 
-    <!-- 2. 로컬 웹캠 피드 (항상 렌더링 유지 - drawImage 소스로 사용) -->
-    <!-- [Fix] display:none 대신 visibility:hidden 사용 → 비디오 디코딩 파이프라인 유지 -->
+    <!-- 2. 로컬 웹캠 피드 (항상 표시 - 하드웨어 가속 60fps) -->
+    <!-- [최적화] Canvas 드로잉 제거 → Video 엘리먼트 직접 표시 (GPU 디코딩, CPU 부하 0) -->
     <video
       ref="videoElement"
       class="webcam-feed"
-      :class="{ 'webcam-behind': hasAIFrame }"
       autoplay
       playsinline
       muted
@@ -516,6 +515,12 @@ const startWebcam = async () => {
     });
     if (videoElement.value) {
       videoElement.value.srcObject = stream.value;
+      // [최적화] 웹캠이 재생 시작되면 즉시 로딩 스피너 숨기기
+      // Video 엘리먼트가 직접 표시되므로 AI 프레임 대기 불필요
+      videoElement.value.onloadeddata = () => {
+        hasAIFrame.value = true;
+        console.log("[Webcam] Video playing - loading spinner hidden");
+      };
     }
   } catch (err) {
     console.error("Webcam Error:", err);
@@ -675,18 +680,14 @@ const connectWebSocket = () => {
       // - REALTIME_DATA: 수치 데이터만 (별도 폴링)
       // ============================================================
 
-      // 1. FRAME 타입 메시지 처리 (영상 전용)
-      if (data.type === "FRAME" && data.frame) {
-        const now = performance.now();
-        // requestAnimationFrame 기반 렌더링 (브라우저 갱신 주기에 맞춤)
-        if (now - lastFrameRenderTime >= FRAME_THROTTLE_INTERVAL) {
-          lastFrameRenderTime = now;
-          renderAIFrame(data.frame);
-        } else {
-          // throttle 중이면 최신 프레임만 대기열에 저장 (이전 것 드롭)
-          pendingFrame = data.frame;
+      // 1. FRAME 타입 메시지 처리
+      // [최적화] AI 프레임을 캔버스에 그리지 않음 → 웹캠 직접 표시 (60fps 부드러움)
+      // 운동 데이터(EMG, 정확도, Phase, 횟수)는 REALTIME_DATA로 정상 수신
+      if (data.type === "FRAME") {
+        if (!hasAIFrame.value) {
+          hasAIFrame.value = true; // 로딩 스피너 숨기기
         }
-        return;  // FRAME 처리 후 종료 (데이터 처리 스킵)
+        return;  // 프레임 렌더링 스킵 — 웹캠이 계속 표시됨
       }
 
       // 2. REALTIME_DATA 타입 메시지 처리 (수치 데이터 전용)
@@ -741,28 +742,26 @@ const connectWebSocket = () => {
 // [New] 프레임 전송 로직 (Frontend -> Backend)
 // ============================================================
 let frameSendingInterval = null;
-const FRAME_SEND_FPS = 15; // 초당 15프레임 전송 (네트워크 부하 고려)
+const FRAME_SEND_FPS = 10; // [최적화] 초당 10프레임 (AI 메트릭 추론에 충분, 메인스레드 부하 ↓)
 
 const startFrameSendingLoop = () => {
   if (frameSendingInterval) clearInterval(frameSendingInterval);
-  
-  // Canvas 생성 (화면에 보이지 않음)
+
+  // [최적화] 캡처 해상도 480x270 (640x360→480x270, 인코딩 44% 빨라짐)
   const captureCanvas = document.createElement('canvas');
-  captureCanvas.width = 640;  // 전송 해상도 (AI 모델 입력 크기에 맞춤)
-  captureCanvas.height = 360; 
+  captureCanvas.width = 480;
+  captureCanvas.height = 270;
   const ctx = captureCanvas.getContext('2d', { alpha: false });
 
   frameSendingInterval = setInterval(() => {
     if (!videoElement.value || !socket.value || socket.value.readyState !== WebSocket.OPEN) return;
-    
-    // 비디오 프레임 캡처
+
     try {
         ctx.drawImage(videoElement.value, 0, 0, captureCanvas.width, captureCanvas.height);
-        // JPEG 압축 (0.7 퀄리티)
-        const base64Data = captureCanvas.toDataURL('image/jpeg', 0.7);
-        // "data:image/jpeg;base64," 헤더 제거
+        // [최적화] JPEG 품질 0.5 (0.7→0.5, AI 포즈 추출에 충분, 인코딩 빨라짐)
+        const base64Data = captureCanvas.toDataURL('image/jpeg', 0.5);
         const rawBase64 = base64Data.split(',')[1];
-        
+
         socket.value.send(JSON.stringify({
             type: "FRAME",
             image: rawBase64
@@ -771,8 +770,8 @@ const startFrameSendingLoop = () => {
         console.warn("[FrameSend] Capture error:", err);
     }
   }, 1000 / FRAME_SEND_FPS);
-  
-  console.log(`[FrameSend] Started sending frames at ${FRAME_SEND_FPS} FPS`);
+
+  console.log(`[FrameSend] Started sending frames at ${FRAME_SEND_FPS} FPS (480x270, q=0.5)`);
 };
 
 const stopFrameSendingLoop = () => {
@@ -1342,9 +1341,7 @@ const handleExit = async () => {
     socket.value.onclose = null;
     socket.value.close();
   }
-  stopFrameSendingLoop(); // [New] 프레임 전송 중지
-  stopWebcamFallback(); // 웹캠 폴백 정리
-  stopFrameWatchdog();  // [Fix] watchdog 정리
+  stopFrameSendingLoop(); // 프레임 전송 중지
 
   router.push("/lobby");
 };
@@ -1360,15 +1357,11 @@ onMounted(async () => {
   // AI 모드: 로컬 웹캠 캡처 → WebSocket → 백엔드 → Redis → AI 프로세스
   // 폴백 모드: 로컬 웹캠 + 시뮬레이션 데이터
   if (useRealData.value) {
-    console.log("[Mount] Starting AI mode - webcam frames sent to AI via Redis");
-    // [Fix] 웹캠 시작 필수! AI가 Redis Streaming 모드로 동작하므로
-    // 프론트에서 캡처한 프레임을 WebSocket → 백엔드 → Redis로 전달해야 함
+    console.log("[Mount] Starting AI mode - webcam direct display + AI metrics via Redis");
+    // [최적화] 웹캠 → Video 엘리먼트 직접 표시 (60fps, 하드웨어 가속)
+    // AI는 메트릭(EMG, 정확도, Phase)만 전송, 프레임 전송 없음
     await startWebcam();
     connectWebSocket();
-    // [Fix] 웹캠 폴백 시작: 3초 후에도 AI 프레임 없으면 웹캠 직접 표시
-    startWebcamCanvasFallback();
-    // [Fix] AI 프레임 watchdog 시작 — 프레임 중단 시 자동 웹캠 복구
-    startFrameWatchdog();
     // WebSocket 연결 후 AI 시작 (순서 중요!)
     setTimeout(async () => {
       await startAIInference();
@@ -1414,9 +1407,7 @@ onUnmounted(async () => {
     socket.value.onmessage = null;
     socket.value.close();
   }
-  stopFrameSendingLoop(); // [New] 프레임 전송 중지
-  stopWebcamFallback(); // 웹캠 폴백 정리
-  stopFrameWatchdog();  // [Fix] watchdog 정리
+  stopFrameSendingLoop(); // 프레임 전송 중지
 
   // Canvas 및 Image 객체 정리
   frameImage = null;
@@ -1448,7 +1439,7 @@ onUnmounted(async () => {
   color: #fff;
 }
 
-/* AI 처리 영상 Canvas */
+/* AI 처리 영상 Canvas (현재 미사용 - Video 직접 표시) */
 .ai-canvas {
   position: absolute;
   top: 0;
@@ -1456,8 +1447,8 @@ onUnmounted(async () => {
   width: 100%;
   height: 100%;
   z-index: 1;
-  /* [Fix] 배경 투명: AI 프레임이 없을 때 뒤의 웹캠이 보이도록 */
   background-color: transparent;
+  pointer-events: none; /* [최적화] Canvas가 비디오 위에 있으므로 이벤트 통과 */
 }
 
 /* Webcam Background (폴백용) */

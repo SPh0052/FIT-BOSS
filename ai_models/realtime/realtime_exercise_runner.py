@@ -1175,17 +1175,8 @@ class RealtimeExerciseRunner:
                     # 세션 데이터 누적
                     self.session_data.add_frame_data(avg_emg, accuracy)
 
-                # 디스플레이용 좌우 반전 (거울 모드 - MediaPipe 처리 후 적용)
-                frame = cv2.flip(frame, 1)
-
-                if results.pose_landmarks:
-                    # 스켈레톤 그리기 (반전된 프레임 위에 좌표도 반전하여 표시)
-                    self._draw_body_skeleton(
-                        frame, results.pose_landmarks, w, h, mirrored=True
-                    )
-
-                # 오버레이 그리기 (프레임에 정보 표시)
-                self._draw_overlay(frame, left_emg, right_emg, accuracy, phase)
+                # [최적화] 스켈레톤/오버레이 그리기 스킵 — 프레임 전송 안 하므로 불필요
+                # cv2.flip, draw_skeleton, draw_overlay 모두 제거 → CPU 절약
 
                 # 시간 기반 FPS 제어로 프론트엔드 전송
                 current_time = time.time()
@@ -1196,9 +1187,9 @@ class RealtimeExerciseRunner:
 
                     # 거울 모드 보정: 화면이 좌우 반전되므로 사용자 시점에서
                     # 화면 왼쪽=실제 오른쪽, 화면 오른쪽=실제 왼쪽 → L/R EMG 교환
-                    # [Fix] frame.copy()로 복사본 전달 — 메인 루프가 frame을
-                    # 다음 반복에서 덮어쓰기 전에 스레드가 인코딩을 완료하도록 보장
-                    frame_snapshot = frame.copy()
+                    # [최적화] frame=None → JPEG 인코딩/Redis 전송 스킵
+                    # 프론트엔드가 웹캠을 직접 표시하므로 프레임 전송 불필요
+                    # 데이터(EMG, 정확도, Phase)만 Track 2로 전송
                     threading.Thread(
                         target=self.send_to_frontend,
                         args=(
@@ -1207,7 +1198,7 @@ class RealtimeExerciseRunner:
                             accuracy,
                             per_set_reps,
                             current_set,
-                            frame_snapshot,
+                            None,
                             phase,
                         ),
                         daemon=True,
@@ -1242,8 +1233,10 @@ class RealtimeExerciseRunner:
                     sys.stdout.flush()
                     last_log_time = current_time
 
-                # CPU 과부하 방지 (추론 루프 조절)
-                time.sleep(0.01)
+                # CPU 과부하 방지 (로컬 웹캠 모드에서만 슬립)
+                # Redis 모드는 프레임 없을 때 이미 sleep(0.01) 호출함 (line ~1074)
+                if not is_redis_mode:
+                    time.sleep(0.01)
 
               except Exception as frame_err:
                 # [Fix] 개별 프레임 에러 → 해당 프레임만 스킵, 루프 계속
