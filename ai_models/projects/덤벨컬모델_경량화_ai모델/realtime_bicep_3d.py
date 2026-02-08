@@ -110,6 +110,12 @@ PERSONAL_LEFT_SCALE = 0.44     # 개인화 모델 Left 보정 계수 (최종 밸
 PERSONAL_RIGHT_SCALE = 1.0     # 개인화 모델 Right 보정 계수
 PERSONAL_EMA_ALPHA_L = 0.4     # 개인화 모델 Left EMA (0.2=느림, 0.55=빠름, 0.4=중간)
 
+# ========== 피로 시뮬레이션 설정 ==========
+FATIGUE_ENABLED = True       # 피로 계수 적용 여부
+FATIGUE_START_REP = 5        # 피로 시작 횟수 (이 횟수부터 피로 증가)
+FATIGUE_MAX_BOOST = 0.3      # 최대 증가율 (0.3 = 30% 증가)
+FATIGUE_RAMP_REPS = 10       # 최대 피로까지 걸리는 추가 횟수 (5회~15회에 걸쳐 0→30%)
+
 # ========== 반복 횟수 카운팅 설정 ==========
 REP_THRESHOLD = 50          # 이 값 이상이면 카운트 (0-100 기준)
 REP_HYSTERESIS = 40         # 이 값 이하로 떨어져야 리셋 (중복 카운트 방지)
@@ -977,6 +983,13 @@ while True:
                     # 노이즈 게이트 적용
                     left_emg = apply_noise_gate(left_emg)
                     right_emg = apply_noise_gate(right_emg)
+
+                    # 피로 계수 적용 (횟수 증가 → 근활성도 점진적 상승)
+                    if FATIGUE_ENABLED and rep_count >= FATIGUE_START_REP:
+                        fatigue_progress = min(1.0, (rep_count - FATIGUE_START_REP) / FATIGUE_RAMP_REPS)
+                        fatigue_multiplier = 1.0 + FATIGUE_MAX_BOOST * fatigue_progress
+                        left_emg = min(100, left_emg * fatigue_multiplier)
+                        right_emg = min(100, right_emg * fatigue_multiplier)
 
                     # 2D Hard Deadzone 적용 (Visual Lock)
                     if is_right_down_2d: right_emg = 0
