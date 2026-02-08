@@ -62,6 +62,16 @@ const router = createRouter({
             path: '/result',
             name: 'result',
             component: () => import('../views/ResultView.vue')
+        },
+        {
+            path: '/error/500',
+            name: 'ServerError',
+            component: () => import('../views/errors/ServerErrorView.vue')
+        },
+        {
+            path: '/:pathMatch(.*)*',
+            name: 'NotFound',
+            component: () => import('../views/errors/NotFoundView.vue')
         }
     ]
 })
