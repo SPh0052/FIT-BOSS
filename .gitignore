@@ -349,7 +349,6 @@ ai_models/MIA/
 # ======================
 # Executables (대용량)
 # ======================
-*.exe
 
 # Claude Code
 .claude/

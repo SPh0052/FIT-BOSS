@@ -209,7 +209,7 @@ class AIInferenceService:
                 "--exercise", exercise_type,
                 "--user_id", str(user_id),
                 "--session_id", session_id,
-                "--camera", str(camera_index),
+                "--camera", "redis",
                 "--target_reps", str(target_reps),
             ]
 
