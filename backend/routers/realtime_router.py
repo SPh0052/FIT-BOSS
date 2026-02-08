@@ -12,6 +12,7 @@ REST 엔드포인트:
 """
 import asyncio
 import json
+import base64
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
@@ -402,12 +403,13 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
                     if data.get("type") == "FRAME":
                         image_data = data.get("image")
                         if image_data:
-                            # AI 프로세스가 읽을 수 있도록 Redis에 저장
-                            # 키: exercise:stream:{user_id}
-                            # ex=5: 5초 뒤 자동 삭제 (메모리 관리)
+                            # [Fix] Base64 → raw bytes 변환 후 Redis 저장
+                            # AI 프로세스가 cv2.imdecode()로 바로 읽을 수 있도록
+                            # base64 문자열을 JPEG 바이너리로 디코딩
+                            raw_bytes = base64.b64decode(image_data)
                             await realtime_service.redis.set(
-                                f"exercise:stream:{user_id}", 
-                                image_data, 
+                                f"exercise:stream:{user_id}",
+                                raw_bytes,
                                 ex=5
                             )
                     
