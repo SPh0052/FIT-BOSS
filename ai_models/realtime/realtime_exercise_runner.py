@@ -1029,14 +1029,43 @@ class RealtimeExerciseRunner:
 
                     if frame_data:
                         try:
+                            # [DEBUG] 첫 3회 프레임 수신 로그
+                            if not hasattr(self, '_redis_frame_recv_count'):
+                                self._redis_frame_recv_count = 0
+                            self._redis_frame_recv_count += 1
+                            raw_len = len(frame_data) if isinstance(frame_data, (bytes, bytearray)) else 0
+                            if self._redis_frame_recv_count <= 3:
+                                preview = bytes(frame_data[:20]) if isinstance(frame_data, (bytes, bytearray)) else b''
+                                print(f"[Redis Read] Frame #{self._redis_frame_recv_count}: "
+                                      f"{raw_len} bytes, first 20 bytes: {preview}")
+                                sys.stdout.flush()
+
                             # 바이트 데이터를 numpy 배열로 변환 후 디코딩
-                            np_arr = np.frombuffer(frame_data, np.uint8)
+                            # Note: redis_binary.get()은 동기 클라이언트로 bytes 반환 (타입체커 경고 무시)
+                            np_arr = np.frombuffer(frame_data, np.uint8)  # type: ignore[arg-type]
                             frame = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+
+                            if frame is None:
+                                if self._redis_frame_recv_count <= 5:
+                                    is_jpeg = isinstance(frame_data, (bytes, bytearray)) and len(frame_data) >= 2 and frame_data[0] == 0xFF and frame_data[1] == 0xD8
+                                    print(f"[WARN] cv2.imdecode returned None! "
+                                          f"Data length={raw_len}, is_jpeg_header={is_jpeg}")
+                                    sys.stdout.flush()
+                                continue
+                            elif self._redis_frame_recv_count <= 3:
+                                print(f"[Redis Read] Frame decoded OK: {frame.shape}")
+                                sys.stdout.flush()
                         except Exception as e:
                             print(f"[WARN] Frame decode failed: {e}")
                             continue
                     else:
                         # 이미지가 아직 안 들어오면 CPU 과부하 방지를 위해 짧게 대기
+                        if not hasattr(self, '_no_frame_log_count'):
+                            self._no_frame_log_count = 0
+                        self._no_frame_log_count += 1
+                        if self._no_frame_log_count == 1 or self._no_frame_log_count % 500 == 0:
+                            print(f"[Redis Read] No frame at key '{self.stream_key}' (poll #{self._no_frame_log_count})")
+                            sys.stdout.flush()
                         time.sleep(0.01)
                         continue
                 else:
@@ -1212,7 +1241,8 @@ class RealtimeExerciseRunner:
 
         finally:
             self.is_running = False
-            cap.release()
+            if cap is not None:
+                cap.release()
             pose.close()
 
             # 게임 종료 처리

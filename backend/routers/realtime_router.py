@@ -393,33 +393,54 @@ async def websocket_exercise_endpoint(websocket: WebSocket, user_id: int):
         # [수정] Task 5: 프론트엔드로부터 영상 프레임 수신 및 Redis 저장
         # ============================================================
         async def receiver():
+            recv_frame_count = 0
+            recv_error_count = 0
             try:
                 while True:
-                    # 1. 프론트엔드에서 보낸 JSON 데이터 수신
-                    # (receive_text 대신 receive_json 사용)
-                    data = await websocket.receive_json()
-                    
-                    # 2. 데이터 타입 확인 (영상 프레임인 경우)
-                    if data.get("type") == "FRAME":
-                        image_data = data.get("image")
-                        if image_data:
-                            # [Fix] Base64 → raw bytes 변환 후 Redis 저장
-                            # AI 프로세스가 cv2.imdecode()로 바로 읽을 수 있도록
-                            # base64 문자열을 JPEG 바이너리로 디코딩
-                            raw_bytes = base64.b64decode(image_data)
-                            await realtime_service.redis.set(
-                                f"exercise:stream:{user_id}",
-                                raw_bytes,
-                                ex=5
-                            )
-                    
-                    # (필요시) 다른 메시지 처리 로직 추가 가능
-                    
+                    try:
+                        # 1. 프론트엔드에서 보낸 JSON 데이터 수신
+                        data = await websocket.receive_json()
+
+                        # 2. 데이터 타입 확인 (영상 프레임인 경우)
+                        if data.get("type") == "FRAME":
+                            image_data = data.get("image")
+                            if image_data:
+                                # [Fix] Base64 → raw bytes 변환 후 Redis 저장
+                                # AI 프로세스가 cv2.imdecode()로 바로 읽을 수 있도록
+                                raw_bytes = base64.b64decode(image_data)
+                                await realtime_service.redis.set(
+                                    f"exercise:stream:{user_id}",
+                                    raw_bytes,
+                                    ex=5
+                                )
+                                recv_frame_count += 1
+                                # 디버그: 첫 3개 프레임 로그
+                                if recv_frame_count <= 3:
+                                    print(f"[Receiver] Frame #{recv_frame_count} stored in Redis "
+                                          f"(exercise:stream:{user_id}, {len(raw_bytes)} bytes)")
+                                if recv_frame_count % 100 == 0:
+                                    print(f"[Receiver] {recv_frame_count} frames received from user {user_id}")
+
+                    except WebSocketDisconnect:
+                        print(f"[WebSocket] Receiver: User {user_id} disconnected")
+                        break
+                    except json.JSONDecodeError as je:
+                        recv_error_count += 1
+                        if recv_error_count <= 5:
+                            print(f"[Receiver] JSON decode error #{recv_error_count}: {je}")
+                        continue  # 개별 메시지 에러 → 연결 유지
+                    except Exception as e:
+                        recv_error_count += 1
+                        if recv_error_count <= 5:
+                            print(f"[Receiver] Message error #{recv_error_count}: {type(e).__name__}: {e}")
+                        continue  # 개별 메시지 에러 → 연결 유지
+
             except WebSocketDisconnect:
-                print(f"[WebSocket] Receiver: User {user_id} disconnected")
+                print(f"[WebSocket] Receiver: User {user_id} disconnected (outer)")
             except Exception as e:
-                # JSON 디코딩 에러 등 예외 처리
-                print(f"[WebSocket] Receiver error: {e}")
+                print(f"[WebSocket] Receiver fatal error: {e}")
+                import traceback
+                traceback.print_exc()
         # 모든 태스크 시작
         frame_task = asyncio.create_task(frame_poller())
         data_task = asyncio.create_task(data_poller())
