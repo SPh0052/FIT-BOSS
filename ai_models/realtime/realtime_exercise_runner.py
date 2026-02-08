@@ -1073,7 +1073,7 @@ class RealtimeExerciseRunner:
                 # [Step 1] 프레임 획득 (Redis 또는 Webcam)
                 if is_redis_mode:
                     # Redis에서 최신 이미지 바이너리 가져오기
-                    frame_data = self.redis_binary.get(self.stream_key)
+                    frame_data = self.redis_client.get(self.stream_key)
 
                     if frame_data:
                         try:
@@ -1242,12 +1242,12 @@ class RealtimeExerciseRunner:
 
                     # 거울 모드 보정: 화면이 좌우 반전되므로 사용자 시점에서
                     # 화면 왼쪽=실제 오른쪽, 화면 오른쪽=실제 왼쪽 → L/R EMG 교환
-                    # [Fix] 프레임을 복사하여 스레드에 전달 (원본 참조 경합 방지)
-                    frame_copy = frame.copy()
+                    # [최적화] frame=None → JPEG 인코딩 제거 (skeleton 좌표만 전송)
+                    # 영상은 프론트엔드 Video 엘리먼트가 직접 표시 (60fps 하드웨어 가속)
                     threading.Thread(
                         target=self.send_to_frontend,
                         args=(right_emg, left_emg, accuracy, per_set_reps,
-                              current_set, frame_copy, phase),
+                              current_set, None, phase, skeleton_data),
                         daemon=True
                     ).start()
                     last_send_time = current_time
