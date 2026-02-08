@@ -349,7 +349,7 @@ let canvasCtx = null;   // Canvas 2D context 캐싱
 // ============================================================
 // 렌더링 최적화 (requestAnimationFrame 기반 큐 관리)
 // ============================================================
-const FRAME_THROTTLE_INTERVAL = 50;  // 50ms 간격 (약 20fps 목표)
+const FRAME_THROTTLE_INTERVAL = 33;  // [최적화] 33ms 간격 (약 30fps 목표)
 let lastFrameRenderTime = 0;         // 마지막 프레임 렌더링 시간
 let isRendering = false;             // 현재 렌더링 중인지 플래그
 let pendingFrame = null;             // 대기 중인 프레임 (최신 것만 유지)

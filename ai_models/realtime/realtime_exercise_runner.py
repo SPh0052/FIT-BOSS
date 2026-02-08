@@ -46,10 +46,10 @@ import redis
 # ============================================================
 # 프레임 전송 설정 (Redis Direct Write - 화질 복구)
 # ============================================================
-FRAME_SEND_FPS = 15  # FPS 15 (Redis Direct로 여유 확보)
+FRAME_SEND_FPS = 24  # [최적화] FPS 24 (부드러운 영상)
 FRAME_SEND_INTERVAL = 1.0 / FRAME_SEND_FPS
-FRAME_QUALITY = 70  # JPEG 품질 70 (화질 복구)
-FRAME_MAX_WIDTH = 640  # 해상도 640x480 (화질 복구)
+FRAME_QUALITY = 50  # [최적화] JPEG 품질 50 (인코딩/전송 속도 향상, 영상 충분히 선명)
+FRAME_MAX_WIDTH = 640  # 해상도 640x480
 FRAME_MAX_HEIGHT = 480
 
 # Redis 듀얼 트랙 키 prefix
@@ -999,7 +999,7 @@ class RealtimeExerciseRunner:
 
         pose = mp_pose.Pose(
             static_image_mode=False,
-            model_complexity=1,  # 0=Lite(빠름), 1=Full(균형), 2=Heavy(정확)
+            model_complexity=0,  # [최적화] 0=Lite(빠름) — 서버 스트리밍에서 속도 우선
             smooth_landmarks=True,  # 랜드마크 스무딩 (떨림 방지)
             enable_segmentation=False,  # 세그멘테이션 비활성화 (속도 향상)
             smooth_segmentation=False,
