@@ -273,12 +273,11 @@
 
 
 
-                                <!-- 테스트용 +1회 버튼 (EMG 센서 없이 파이프라인 테스트) - 개발 환경에서만 표시 -->
-                                <div v-if="isDev" class="mt-4 pt-3 border-top border-secondary border-opacity-25 w-75 mx-auto">
-                                    <p class="text-muted small mb-2">🔧 테스트 모드 (센서 없이 검증)</p>
+                                <!-- 수동 +1회 버튼 (센서 없이도 카운트 가능) -->
+                                <div class="mt-4 pt-3 border-top border-secondary border-opacity-25 w-75 mx-auto">
                                     <button @click="addTestRep"
-                                        class="btn btn-outline-primary rounded-pill px-4 py-2">
-                                        <span class="me-1">➕</span> +1회 추가 (테스트)
+                                        class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1">
+                                        +1회 수동 추가
                                     </button>
                                 </div>
                             </div>
