@@ -28,6 +28,33 @@
 
 ---
 
+
+
+---
+
+## 🧩 Tech Stack
+
+- **AI / CV** : MediaPipe, PyTorch, TensorFlow  
+- **BE** : FastAPI  
+- **FE** : Vue.js 3  
+- **Infra** : AWS EC2, Docker, Nginx, Jenkins  
+- **H/W** : ESP32  
+- **Game** : Unity 2022.3  
+
+---
+
+## 👨‍💻 Contributors (Team E102)
+
+| Role | Name | Position & Stack |
+| --- | --- | --- |
+| **Leader** | **이민수** | **HW / PM**<br><br>- 프로젝트 총괄 및 일정 관리<br>- 근전도(EMG) 센서 하우징 및 웨어러블 케이스 설계·제작 |
+| **Member** | **김미성** | **Infra / Backend**<br><br>- AWS 인프라 구축 및 CI/CD 파이프라인(Jenkins)<br>- REST API&FastAPI 기반 설계 및 Redis 아키텍처 구현 |
+| **Member** | **김태우** | **Unity / Game Client**<br><br>- 유니티 보스 레이드 시스템 및 타격 이펙트 구현<br>- WebSocket/Redis 클라이언트 연동 |
+| **Member** | **황인후** | **AI / Clerk**<br><br>- MediaPipe 모션 인식 모델 튜닝<br>- 개인화 어댑터 학습 파이프라인 구축 및 서기 |
+| **Member** | **조지호** | **Sensor / Embedded**<br><br>- EMG 생체 신호 데이터 처리 및 필터링<br>- 센서 데이터 통신 최적화<br>- ESP32 하드웨어 설계 및 센서 연동 |
+
+---
+---
 ## ✨ Key Features (핵심 기능)
 
 ### 1. ⚡ Real-time AI Motion Analysis Engine
@@ -125,49 +152,229 @@ FIT-BOSS/
 * Node.js 18+ (Frontend Local)
 * Python 3.11+ (Backend Local)
 
-### Quick Start (with Docker)
+로컬에서 **docker-compose 없이**(= MySQL/Redis를 로컬에 직접 띄워서) 테스트하는 형태로 실행 흐름을 **README용 마크다운**으로 정리해 드리겠습니다. 아래는 **(A) 로컬 설치형**과 **(B) Docker로 MySQL/Redis만 단독 실행** 두 가지 버전입니다. 원하시는 방식만 사용하시면 됩니다.
+
+---
+
+## ✅ 로컬 실행 가이드 (MySQL + Redis 로컬 구동)
+
+> 전제: 이미 아래는 동일하게 진행합니다.
 
 ```bash
 # 1. Clone the repository
-git clone [https://github.com/SSAFY-14th/FIT-BOSS.git](https://github.com/SSAFY-14th/FIT-BOSS.git)
+git clone https://github.com/SSAFY-14th/FIT-BOSS.git
 cd FIT-BOSS
 
 # 2. Setup Environment Variables
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
-
-# 3. Build & Run
-docker-compose up -d --build
-
 ```
-요청하신 이미지 스타일의 **Tech Stack 리스트**와, 팀원분들의 역할(Role)을 반영한 **Contributors 테이블**을 마크다운 코드로 작성해 드립니다.
-
-기존 `README.md`의 해당 부분에 그대로 복사해서 붙여넣으시면 됩니다.
 
 ---
 
-## 🧩 Tech Stack
+# A) MySQL / Redis를 “로컬 설치”로 직접 실행 (추천: 완전 로컬)
 
-- **AI / CV** : MediaPipe, PyTorch, TensorFlow  
-- **BE** : FastAPI  
-- **FE** : Vue.js 3  
-- **Infra** : AWS EC2, Docker, Nginx, Jenkins  
-- **H/W** : ESP32  
-- **Game** : Unity 2022.3  
+## 1) MySQL 실행
+
+### (Windows)
+
+* MySQL Installer로 MySQL Server 설치 후, **MySQL80 서비스 실행**
+* 또는 Workbench에서 서버 실행 확인
+
+
+## 2) MySQL DB / 계정 생성
+
+아래 예시는 `fitboss` DB와 계정을 만드는 표준 예시입니다.
+
+```bash
+mysql -u root -p
+```
+
+```sql
+CREATE DATABASE fitboss DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'fitboss'@'localhost' IDENTIFIED BY 'fitboss_password';
+GRANT ALL PRIVILEGES ON fitboss.* TO 'fitboss'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+> 만약 백엔드가 Docker 기준으로 `DB_HOST=mysql` 같은 값을 쓰고 있었다면, 로컬에서는 `localhost` 또는 `127.0.0.1`로 바꿔야 합니다.
 
 ---
 
-## 👨‍💻 Contributors (Team E102)
+## 3) Redis 실행
 
-| Role | Name | Position & Stack |
-| --- | --- | --- |
-| **Leader** | **이민수** | **HW / PM**<br><br>- 프로젝트 총괄 및 일정 관리<br>- 근전도(EMG) 센서 하우징 및 웨어러블 케이스 설계·제작 |
-| **Member** | **김미성** | **Infra / Backend**<br><br>- AWS 인프라 구축 및 CI/CD 파이프라인(Jenkins)<br>- REST API&FastAPI 기반 설계 및 Redis 아키텍처 구현 |
-| **Member** | **김태우** | **Unity / Game Client**<br><br>- 유니티 보스 레이드 시스템 및 타격 이펙트 구현<br>- WebSocket/Redis 클라이언트 연동 |
-| **Member** | **황인후** | **AI / Clerk**<br><br>- MediaPipe 모션 인식 모델 튜닝<br>- 개인화 어댑터 학습 파이프라인 구축 및 서기 |
-| **Member** | **조지호** | **Sensor / Embedded**<br><br>- EMG 생체 신호 데이터 처리 및 필터링<br>- 센서 데이터 통신 최적화<br>- ESP32 하드웨어 설계 및 센서 연동 |
+### (Windows)
+
+* Redis는 Windows 네이티브 설치가 번거로운 편이라 **WSL** 또는 **Docker 단독 실행(B안)**을 많이 씁니다.
+* WSL 사용 시:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y redis-server
+sudo service redis-server start
+```
+
+### (macOS: Homebrew)
+
+```bash
+brew install redis
+brew services start redis
+```
+
+### (Ubuntu/Debian)
+
+```bash
+sudo apt-get install -y redis-server
+sudo systemctl enable --now redis
+```
+
+Redis 동작 확인:
+
+```bash
+redis-cli ping
+# PONG
+```
 
 ---
+
+## 4) backend/.env 로컬값으로 수정 (핵심)
+
+`backend/.env`에서 아래처럼 **호스트를 로컬로** 바꿔주시면 됩니다.
+
+> ⚠️ 실제 키 이름은 프로젝트마다 다를 수 있습니다.
+> `.env.example`에 있는 키를 유지한 채로 **값만** 아래처럼 맞추시면 됩니다.
+
+예시(대표 패턴):
+
+```env
+# MySQL
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=fitboss
+DB_USER=fitboss
+DB_PASSWORD=fitboss_password
+
+# Redis
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+
+# Backend
+BACKEND_HOST=0.0.0.0
+BACKEND_PORT=8000
+
+# CORS (프론트 dev 서버 허용)
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+```
+
+---
+
+## 5) Frontend 환경변수도 로컬로
+
+`frontend/.env`에서 API 주소를 로컬 백엔드로 맞춥니다.
+
+```env
+VITE_API_BASE_URL=http://localhost:8000
+```
+
+---
+
+## 6) 백엔드 실행 (FastAPI)
+
+```bash
+cd backend
+
+# (권장) 가상환경
+python -m venv venv
+# Windows: venv\Scripts\activate
+source venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+### DB 마이그레이션(프로젝트에 따라 1개만 해당)
+
+* Alembic이 있다면:
+
+```bash
+alembic upgrade head
+```
+
+* 별도 init 스크립트가 있다면(예: `init_db.py`):
+
+```bash
+python init_db.py
+```
+
+### 서버 실행(엔트리포인트에 맞게 둘 중 하나)
+
+```bash
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+# 또는
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+---
+
+## 7) 프론트 실행 (Vue 3)
+
+```bash
+cd ../frontend
+npm install
+npm run dev
+```
+
+* Front: `http://localhost:5173`
+* Back: `http://localhost:8000`
+
+---
+
+# B) (대안) Docker로 MySQL/Redis만 “단독” 실행 (Compose는 사용 안 함)
+
+> “직접 켜서”를 엄격히 로컬 설치로 보시면 A안을 추천드립니다.
+> 다만 Windows에서 Redis 때문에 고생하면 B안이 현실적으로 가장 편합니다.
+
+## 1) MySQL 컨테이너 단독 실행
+
+```bash
+docker run -d --name fitboss-mysql \
+  -e MYSQL_ROOT_PASSWORD=rootpw \
+  -e MYSQL_DATABASE=fitboss \
+  -e MYSQL_USER=fitboss \
+  -e MYSQL_PASSWORD=fitboss_password \
+  -p 3306:3306 \
+  mysql:8.0
+```
+
+## 2) Redis 컨테이너 단독 실행
+
+```bash
+docker run -d --name fitboss-redis \
+  -p 6379:6379 \
+  redis:7
+```
+
+## 3) backend/.env는 그대로 localhost로
+
+```env
+DB_HOST=127.0.0.1
+DB_PORT=3306
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+```
+
+이후 백/프 실행은 A안의 6)~7)과 동일합니다.
+
+---
+
+## 🔧 자주 터지는 포인트(빠른 체크)
+
+* **포트 충돌**: 3306, 6379, 8000, 5173 사용 중인지 확인
+* **MySQL 접속 실패**: `DB_HOST`를 `mysql`(compose 서비스명)로 쓰고 있으면 로컬에서 반드시 `127.0.0.1`로 변경
+* **CORS 에러**: 백엔드 CORS에 `http://localhost:5173` 허용 필요
+* **마이그레이션**: DB 테이블이 없다고 뜨면 `alembic upgrade head` 또는 init 스크립트 실행 필요
+
+
 
 <div align="center">
 
