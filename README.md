@@ -53,33 +53,6 @@
 
 ---
 
-## 🏗️ System Architecture
-
-**Event-Driven Architecture**를 채택하여 AI 연산 부하를 분산하고 실시간성을 극대화했습니다.
-
-```mermaid
-graph TD
-    User[User (Browser)] -->|HTTPS/WebSocket| Nginx
-    Nginx -->|Static| Vue[Vue.js Frontend]
-    Nginx -->|API| API[FastAPI Backend]
-    
-    subgraph "Real-time Processing Core"
-        API -->|Enqueue Frame| Redis[(Redis Message Broker)]
-        AI[AI Runner Service] -->|Dequeue Frame| Redis
-        AI -->|Inference Result| Redis
-        Redis -->|Pub/Sub| Vue
-    end
-    
-    subgraph "Gamification Layer"
-        Redis -->|Pub/Sub (Damage)| Unity[Unity Game Client]
-    end
-    
-    subgraph "IoT & Calibration"
-        ESP32[ESP32 EMG Sensor] -->|WebSocket| API
-        API -->|Calibration Data| DB[(MySQL)]
-    end
-
-```
 
 ### 🔄 Data Flow Pipeline
 
@@ -88,18 +61,6 @@ graph TD
 3. **Processing**: AI Runner가 백그라운드에서 GPU 가속을 통해 추론 수행 (Transformer + LSTM)
 4. **Action**: 추론 결과(데미지)를 Redis Pub/Sub 채널로 발행 → Unity 클라이언트가 구독하여 보스 타격
 
----
-
-## 🔧 Technology Stack
-
-| Category | Tech Stack |
-| --- | --- |
-| **Frontend** |  |
-| **Backend** |  |
-| **AI / ML** |  |
-| **Game** |  |
-| **Infrastructure** |  |
-| **Database** |  |
 
 ---
 
@@ -179,6 +140,20 @@ cp frontend/.env.example frontend/.env
 docker-compose up -d --build
 
 ```
+요청하신 이미지 스타일의 **Tech Stack 리스트**와, 팀원분들의 역할(Role)을 반영한 **Contributors 테이블**을 마크다운 코드로 작성해 드립니다.
+
+기존 `README.md`의 해당 부분에 그대로 복사해서 붙여넣으시면 됩니다.
+
+---
+
+## 🧩 Tech Stack
+
+- **AI / CV** : MediaPipe, PyTorch, TensorFlow  
+- **BE** : FastAPI  
+- **FE** : Vue.js 3  
+- **Infra** : AWS EC2, Docker, Nginx, Jenkins  
+- **H/W** : ESP32  
+- **Game** : Unity 2022.3  
 
 ---
 
@@ -186,21 +161,11 @@ docker-compose up -d --build
 
 | Role | Name | Position & Stack |
 | --- | --- | --- |
-| **Leader** | **김SSAFY** | **Unity / PM**<br>
-
-<br>- 보스 레이드 시스템 구현, 타격감 최적화 |
-| **Member** | **이Backend** | **Infra / AI Serving**<br>
-
-<br>- CI/CD 파이프라인, Redis 아키텍처, AI 모델 최적화 |
-| **Member** | **박Backend** | **Core Backend**<br>
-
-<br>- API 설계, DB 모델링, WebSocket 통신 구현 |
-| **Member** | **최Frontend** | **Frontend Leader**<br>
-
-<br>- UI/UX 디자인, 대시보드 시각화, 반응형 웹 |
-| **Member** | **정AI** | **AI Engineering**<br>
-
-<br>- MediaPipe 튜닝, 어댑터 모델 학습 파이프라인 구축 |
+| **Leader** | **이민수** | **HW / PM**<br><br>- 프로젝트 총괄 및 일정 관리<br>- 근전도(EMG) 센서 하우징 및 웨어러블 케이스 설계·제작 |
+| **Member** | **김미성** | **Infra / Backend**<br><br>- AWS 인프라 구축 및 CI/CD 파이프라인(Jenkins)<br>- REST API&FastAPI 기반 설계 및 Redis 아키텍처 구현 |
+| **Member** | **김태우** | **Unity / Game Client**<br><br>- 유니티 보스 레이드 시스템 및 타격 이펙트 구현<br>- WebSocket/Redis 클라이언트 연동 |
+| **Member** | **황인후** | **AI / Clerk**<br><br>- MediaPipe 모션 인식 모델 튜닝<br>- 개인화 어댑터 학습 파이프라인 구축 및 서기 |
+| **Member** | **조지호** | **Sensor / Embedded**<br><br>- EMG 생체 신호 데이터 처리 및 필터링<br>- 센서 데이터 통신 최적화<br>- ESP32 하드웨어 설계 및 센서 연동 |
 
 ---
 
