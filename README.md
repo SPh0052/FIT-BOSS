@@ -28,7 +28,7 @@
 - **팀 구성**: SSAFY 14기 E102팀 (Backend 3, Frontend 2, Unity 1)
 - **주요 목표**: 기존 홈트레이닝의 지루함을 **실시간 상호작용(Interaction)** 과 **게이미피케이션(Gamification)** 으로 해결하고, **AI 기반 개인화**를 통해 전문적인 피드백을 제공합니다.
 
----
+--- 
 
 ## 🖌️Service Architecture
 
