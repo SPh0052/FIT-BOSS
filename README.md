@@ -1,7 +1,7 @@
 
 # 🏋️‍♂️ FIT-BOSS : Marker-less AI Fitness Gamification Platform
 
-![Banner](https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=FF9966,FF5E62,FF8E53&height=300&section=header&text=FIT-BOSS&fontSize=80&fontColor=ffffff&desc=LEVEL%20UP%20YOUR%20REAL%20LIFE&descSize=25&fontAlign=50&fontAlignY=40)
+![Intro](Intro.gif)
 
 <div align="center">
 
@@ -20,11 +20,13 @@
 
 ---
 
+
+
 ## 📅 프로젝트 개요
 
 - **진행 기간**: 2026.01.06 ~ 2026.02.14 (6주)
 - **팀 구성**: SSAFY 14기 E102팀 (Backend 3, Frontend 2, Unity 1)
-- **주요 목표**: 기존 홈트레이닝의 지루함을 **실시간 상호작용(Interaction)**과 **게이미피케이션(Gamification)**으로 해결하고, **AI 기반 개인화**를 통해 전문적인 피드백을 제공합니다.
+- **주요 목표**: 기존 홈트레이닝의 지루함을 **실시간 상호작용(Interaction)** 과 **게이미피케이션(Gamification)** 으로 해결하고, **AI 기반 개인화**를 통해 전문적인 피드백을 제공합니다.
 
 ---
 
@@ -50,7 +52,7 @@
 | **Leader** | **이민수** | **HW / PM**<br><br>- 프로젝트 총괄 및 일정 관리<br>- 근전도(EMG) 센서 하우징 및 웨어러블 케이스 설계·제작 |
 | **Member** | **김미성** | **Infra / Backend**<br><br>- AWS 인프라 구축 및 CI/CD 파이프라인(Jenkins)<br>- REST API&FastAPI 기반 설계 및 Redis 아키텍처 구현 |
 | **Member** | **김태우** | **Unity / Game Client**<br><br>- 유니티 보스 레이드 시스템 및 타격 이펙트 구현<br>- WebSocket/Redis 클라이언트 연동 |
-| **Member** | **황인후** | **AI / Clerk**<br><br>- MediaPipe 모션 인식 모델 튜닝<br>- 개인화 어댑터 학습 파이프라인 구축 및 서기 |
+| **Member** | **황인후** | **AI / Documentaion**<br><br>- MediaPipe 모션 인식 모델 튜닝<br>- 개인화 어댑터 학습 파이프라인 구축 및 서기 |
 | **Member** | **조지호** | **Sensor / Embedded**<br><br>- EMG 생체 신호 데이터 처리 및 필터링<br>- 센서 데이터 통신 최적화<br>- ESP32 하드웨어 설계 및 센서 연동 |
 
 ---
