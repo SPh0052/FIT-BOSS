@@ -30,7 +30,9 @@
 
 ---
 
+## 🖌️Service Architecture
 
+![](/image.png)
 
 ---
 
@@ -74,7 +76,12 @@
     - 운동 정확도(Accuracy)와 근활성도(EMG)에 따라 `Low` / `Medium` / `High` / `Finisher` 등급의 차별화된 타격 이펙트 발동
 - **Seamless UX**: 웹에서 버튼 클릭 시 `Deep Link`를 통해 설치된 게임 클라이언트를 자동으로 실행하고 세션을 연결
 
+
 ### 3. 🧬 Hyper-Personalized AI (MuscleSync)
+
+![Hyper-Personailzed Ai](/Hyper-Personalized-AI-2.gif)
+
+
 > **"나보다 내 몸을 더 잘 아는 AI"**
 - **Calibration Pipeline**: ESP32 EMG 센서를 활용한 초기 10회 학습으로 사용자별 고유 근육 신호 패턴 추출
 - **Adaptive AI (LoRA Style)**: 사용자별 가중치 어댑터(Adapter)를 생성하여, 범용 모델 위에 **개인별 맞춤 보정 레이어** 적용
@@ -138,9 +145,7 @@ FIT-BOSS/
 │   └── 📂 adapters        # 사용자별 개인화 모델 저장소
 ├── 📂 frontend            # Vue.js Client
 │   ├── 📂 src/views       # UI Pages (Game, Modes, MyPage)
-│   └── 📂 src/components  # Reusable Components
-├── 📂 fitboss2026         # Unity Game Project
-└── 📄 docker-compose.yml  # Container Orchestration
+├── └── 📂 src/components  # Reusable Components
 
 ```
 
