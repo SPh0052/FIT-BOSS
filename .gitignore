@@ -1,4 +1,4 @@
-# Created by https://www.toptal.com/developers/gitignore/api/python,vuejs,visualstudiocode
+Python# Created by https://www.toptal.com/developers/gitignore/api/python,vuejs,visualstudiocode
 # Edit at https://www.toptal.com/developers/gitignore?templates=python,vuejs,visualstudiocode
 
 ### Python ###
@@ -161,7 +161,7 @@ cython_debug/
 #  be found at https://github.com/github/gitignore/blob/main/Global/JetBrains.gitignore
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
-#.idea/
+.idea/
 
 ### Python Patch ###
 # Poetry local configuration file - https://python-poetry.org/docs/configuration/#local-configuration
@@ -180,7 +180,7 @@ pyrightconfig.json
 !.vscode/launch.json
 !.vscode/extensions.json
 !.vscode/*.code-snippets
-
+metadata.json
 # Local History for Visual Studio Code
 .history/
 
@@ -231,3 +231,133 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/windows
+
+# ======================
+# Python
+# ======================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+
+# ======================
+# IDE / Editor
+# ======================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.spyderproject
+.spyproject
+
+# ======================
+# Large Files / Datasets
+# ======================
+# 데이터셋 (53GB+)
+MIADataset.tar
+MIADatasetOfficial/
+
+# 모델 체크포인트
+*.pt
+*.ckpt
+*.pkl
+*.tar
+*.weights
+*.npz
+pretrained-checkpoints/
+checkpoints/
+
+# SMPL 모델 데이터
+musclesinaction/vibe_data/
+
+# 테스트/샘플 파일
+backplain.png
+*.mp4
+*.avi
+*.mov
+
+# 압축 파일
+*.zip
+*.tar.gz
+*.rar
+
+# ======================
+# Logs / Outputs
+# ======================
+logs/
+*.log
+wandb/
+
+# 결과 파일
+*.npy
+*.h5
+*.hdf5
+results/
+
+# ======================
+# Windows / WSL
+# ======================
+# Zone.Identifier 파일 (Windows 다운로드 메타데이터)
+*:Zone.Identifier
+*Zone.Identifier
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ======================
+# Legacy / Unused (대용량)
+# ======================
+ai_models/MIA/
+
+# ======================
+# Jupyter Notebook
+# ======================
+.ipynb_checkpoints/
+*.ipynb
+
+# ======================
+# Misc
+# ======================
+.DS_Store
+*.bak
+*.tmp
+*.temp
+
+# ======================
+# Executables (대용량)
+# ======================
+
+# Claude Code
+.claude/
+
+# 예시: data 폴더와 모든 .txt 학습 파일 제외
+musclesinaction/data/
+*.txt
+*.npy
+# 모든 .txt를 무시하되, requirements.txt는 제외
+!requirements.txt
+
+fitboss2026/
