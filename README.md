@@ -1,152 +1,215 @@
-# ✅ Git Flow 컨벤션 (팀 공통)
 
-## 1) 브랜치 역할
+# 🏋️‍♂️ FIT-BOSS : Marker-less AI Fitness Gamification Platform
 
-* **master**
+![Banner](https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=FF9966,FF5E62,FF8E53&height=300&section=header&text=FIT-BOSS&fontSize=80&fontColor=ffffff&desc=LEVEL%20UP%20YOUR%20REAL%20LIFE&descSize=25&fontAlign=50&fontAlignY=40)
 
-  * 제품 **배포(Release)** 기준 브랜치
-  * 운영 반영되는 코드만 존재
+<div align="center">
 
-* **develop**
+**"운동의 고통을 게임의 쾌감으로 승화하다"** 별도의 웨어러블 장비 없이, 웹캠 하나로 즐기는 **초개인화 AI 홈트레이닝 & 보스 레이드** 서비스
 
-  * **개발 통합 브랜치**
-  * 각 기능(feature) 작업이 완료되면 develop로 Merge
+[![Vue.js](https://img.shields.io/badge/Vue.js-3.5-4FC08D?style=for-the-badge&logo=vue.js&logoColor=white)](https://vuejs.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.95-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Unity](https://img.shields.io/badge/Unity-2022.3-000000?style=for-the-badge&logo=unity&logoColor=white)](https://unity.com/)
+[![MediaPipe](https://img.shields.io/badge/MediaPipe-0.10-005571?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/mediapipe)
+[![Redis](https://img.shields.io/badge/Redis-7.0-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
+[![Jenkins](https://img.shields.io/badge/Jenkins-CI%2FCD-D24939?style=for-the-badge&logo=jenkins&logoColor=white)](https://www.jenkins.io/)
 
-* **feature/***
+[🎥 시연 영상 보러가기](https://youtu.be/yZyt_5UgfM4) | [📄 상세 기술 문서(Team Notion)](https://www.notion.so/FIT-BOSS-2e9e7d24dc8481998a18e48e77eddb3b) | [🚀 배포 사이트 **2월 13일 폐쇄**](https://i14e102.p.ssafy.io)
 
-  * **단위 기능 개발 브랜치**
-  * 기능 개발 완료 후 develop로 Merge
-  * 예: `feature/login`, `feature/booth-map`
-
-* **release/***
-
-  * 배포 전 **QA/검증**을 위한 브랜치
-  * QA 완료 후 master로 Merge(배포), 필요 시 develop에도 반영
-
-* **hotfix/***
-
-  * master 배포 후 발생한 **긴급 버그 수정** 브랜치
-  * 수정 완료 후 master에 Merge(즉시 배포), develop에도 반영
+</div>
 
 ---
 
-## 2) 기본 작업 흐름
+## 📅 프로젝트 개요
 
-1. `develop` 최신화
-2. `feature/기능명` 생성 후 기능 개발
-3. 기능 완료 → `develop`로 Merge
-4. 배포 준비 시 `release/버전(또는 날짜)` 생성
-5. QA 완료 → `master`로 Merge 후 배포
-6. 배포 후 긴급 수정 필요 시 `hotfix/이슈명` 생성 → `master` 및 `develop` 반영
+- **진행 기간**: 2026.01.06 ~ 2026.02.14 (6주)
+- **팀 구성**: SSAFY 14기 E102팀 (Backend 3, Frontend 2, Unity 1)
+- **주요 목표**: 기존 홈트레이닝의 지루함을 **실시간 상호작용(Interaction)**과 **게이미피케이션(Gamification)**으로 해결하고, **AI 기반 개인화**를 통해 전문적인 피드백을 제공합니다.
 
 ---
 
-# ✅ Commit Message 컨벤션 (팀 공통)
+## ✨ Key Features (핵심 기능)
 
-## 1) Commit Type 규칙
+### 1. ⚡ Real-time AI Motion Analysis Engine
+> **"0.1초의 지연도 허용하지 않는 초저지연 분석"**
+- **Marker-less Tracking**: MediaPipe를 활용해 별도 장비 없이 33개 관절 좌표를 3D로 실시간 추출 (60fps 유지)
+- **Dual-Model Inference**:
+    - **Transformer (EMG Prediction)**: 영상 데이터만으로 근육 활성도(좌/우 독립)를 정밀 예측
+    - **LSTM (Error Detection)**: "팔꿈치 전방 이동", "반동 사용" 등 미세한 자세 오류를 실시간 분류
+- **Visual Feedback**: 사용자의 웹캠 위에 AI 스켈레톤과 운동 가이드를 오버레이하여 직관적인 코칭 제공
 
-| Type     | 사용 시점                             |
-| -------- | --------------------------------- |
-| feat     | 새로운 기능 추가                         |
-| fix      | 버그 수정                             |
-| docs     | 문서 수정                             |
-| styles   | 코드 스타일 변경(포매팅, 세미콜론 등) / 기능 변화 없음 |
-| design   | UI 디자인 변경(CSS 등)                  |
-| test     | 테스트 코드 추가/수정                      |
-| refactor | 리팩토링(기능 변화 없이 구조 개선)              |
-| build    | 빌드 관련 파일 수정                       |
-| ci       | CI 설정 파일 수정                       |
-| perf     | 성능 개선                             |
-| chore    | 잡무(패키지 관리, gitignore 등)           |
-| rename   | 파일/폴더명 변경만                        |
-| remove   | 파일 삭제만                            |
+### 2. 🎮 Immersive Unity Boss Raid
+> **"나의 땀방울이 강력한 마법 공격으로"**
+- **Cross-Platform Sync**: 웹(Vue.js)에서의 운동 데이터가 Redis Pub/Sub을 통해 유니티(Unity) 게임 서버로 **ms 단위 동기화**
+- **Dynamic Combat System**:
+    - 운동 정확도(Accuracy)와 근활성도(EMG)에 따라 `Low` / `Medium` / `High` / `Finisher` 등급의 차별화된 타격 이펙트 발동
+- **Seamless UX**: 웹에서 버튼 클릭 시 `Deep Link`를 통해 설치된 게임 클라이언트를 자동으로 실행하고 세션을 연결
+
+### 3. 🧬 Hyper-Personalized AI (MuscleSync)
+> **"나보다 내 몸을 더 잘 아는 AI"**
+- **Calibration Pipeline**: ESP32 EMG 센서를 활용한 초기 10회 학습으로 사용자별 고유 근육 신호 패턴 추출
+- **Adaptive AI (LoRA Style)**: 사용자별 가중치 어댑터(Adapter)를 생성하여, 범용 모델 위에 **개인별 맞춤 보정 레이어** 적용
+- **Hot-Reloading**: 서비스 중단 없이 Redis 이벤트를 통해 개인화 모델을 실시간으로 교체/적용
 
 ---
 
-## 2) 커밋 메시지 형식(Format)
+## 🏗️ System Architecture
 
-커밋 메시지는 **제목(Subject) / 본문(Body) / 꼬리말(Footer)** 로 구성하며, 각 영역은 **빈 줄로 구분**합니다.
+**Event-Driven Architecture**를 채택하여 AI 연산 부하를 분산하고 실시간성을 극대화했습니다.
+
+```mermaid
+graph TD
+    User[User (Browser)] -->|HTTPS/WebSocket| Nginx
+    Nginx -->|Static| Vue[Vue.js Frontend]
+    Nginx -->|API| API[FastAPI Backend]
+    
+    subgraph "Real-time Processing Core"
+        API -->|Enqueue Frame| Redis[(Redis Message Broker)]
+        AI[AI Runner Service] -->|Dequeue Frame| Redis
+        AI -->|Inference Result| Redis
+        Redis -->|Pub/Sub| Vue
+    end
+    
+    subgraph "Gamification Layer"
+        Redis -->|Pub/Sub (Damage)| Unity[Unity Game Client]
+    end
+    
+    subgraph "IoT & Calibration"
+        ESP32[ESP32 EMG Sensor] -->|WebSocket| API
+        API -->|Calibration Data| DB[(MySQL)]
+    end
 
 ```
-Type: Title
 
-Body (선택)
+### 🔄 Data Flow Pipeline
 
-Footer (선택)
-```
+1. **Input**: 프론트엔드 `requestAnimationFrame`으로 캡처한 프레임 → WebSocket 전송
+2. **Buffering**: Redis `List` 구조를 활용한 비동기 버퍼링으로 트래픽 스파이크 대응
+3. **Processing**: AI Runner가 백그라운드에서 GPU 가속을 통해 추론 수행 (Transformer + LSTM)
+4. **Action**: 추론 결과(데미지)를 Redis Pub/Sub 채널로 발행 → Unity 클라이언트가 구독하여 보스 타격
 
-> 예시
+---
+
+## 🔧 Technology Stack
+
+| Category | Tech Stack |
+| --- | --- |
+| **Frontend** |  |
+| **Backend** |  |
+| **AI / ML** |  |
+| **Game** |  |
+| **Infrastructure** |  |
+| **Database** |  |
+
+---
+
+## 🚀 Technical Challenges & Solutions (트러블슈팅)
+
+### 1. 실시간 영상 처리 지연 (Latency) 해결
+
+* **문제**: HTTP 요청으로 프레임을 전송 시 오버헤드로 인해 FPS가 15 이하로 떨어지는 현상 발생
+* **해결**:
+* **WebSocket + Redis Pub/Sub 도입**: 지속적인 연결을 유지하며, 이미지 처리를 비동기 큐(Queue) 방식으로 전환.
+* **이미지 압축 최적화**: JPEG 품질 조절 및 Base64 인코딩 최적화로 페이로드 크기 40% 감소.
+
+
+* **결과**: 평균 지연 시간 **200ms → 50ms 미만** 단축, 안정적인 **60fps** 확보.
+
+### 2. 웹(Web)과 유니티(Unity) 간의 통신 장벽
+
+* **문제**: 브라우저 기반의 웹과 로컬 설치형 게임 간의 실시간 데이터 동기화 어려움.
+* **해결**:
+* **Redis를 브리지(Bridge)로 활용**: 웹과 유니티가 동일한 Redis 채널을 구독하게 하여 데이터 파이프라인 구축.
+* **Deep Link 커스텀 프로토콜**: `fitboss://` 스키마를 정의하여 웹에서 토큰과 세션 정보를 게임으로 안전하게 전달.
+
+
+
+### 3. AI 모델의 개인화와 배포 효율성
+
+* **문제**: 사용자마다 체형이 달라 범용 모델의 정확도가 떨어짐.
+* **해결**:
+* **Adapter Pattern 적용**: 거대한 Base 모델을 재학습하는 대신, 경량화된 Adapter 레이어만 사용자별로 학습(`train_adapter.py`).
+* **Hot-Reloading Architecture**: 학습된 `.pth` 파일이 생성되면, 서버 재배포 없이 메모리 상에서 모델 인스턴스만 교체하는 로직 구현.
+
+
+
+---
+
+## 📂 Project Structure
 
 ```bash
-git commit -m "Fix: 축제 관리자만 부스 목록에서 모든 데이터를 확인하도록 수정(#123)
+FIT-BOSS/
+├── 📂 ai_models           # AI Core (Transformer, LSTM, Runner)
+│   ├── 📂 projects        # 운동 종목별 학습 모델 (.pth)
+│   └── 📂 realtime        # 실시간 추론 파이프라인 코드
+├── 📂 backend             # FastAPI Server
+│   ├── 📂 routers         # REST API & WebSocket Endpoints
+│   ├── 📂 services        # 비즈니스 로직
+│   └── 📂 adapters        # 사용자별 개인화 모델 저장소
+├── 📂 frontend            # Vue.js Client
+│   ├── 📂 src/views       # UI Pages (Game, Modes, MyPage)
+│   └── 📂 src/components  # Reusable Components
+├── 📂 fitboss2026         # Unity Game Project
+└── 📄 docker-compose.yml  # Container Orchestration
 
-축제 관리자만 부스 목록에서 모든 데이터를 확인하도록 수정
-  - BoothMapView.vue: 관리자 유형에 따른 부스 페이지 권한 부여
-
-해결: #123
-관련: #321
-참고: #222
-"
 ```
 
 ---
 
-## 3) Subject(제목) 작성 규칙
+## 💿 Installation & Run
 
-* `Type: 제목` 형태로 작성 (콜론 뒤 **공백** 필수)
-* 제목은 **마침표(.)로 끝내지 않음**
-* 영문 기준 **50자 이내 권장**
-* **동사 원형/명령문 형태**로 작성 권장
+### Prerequisites
 
-  * 예: `Fix: ...`, `Add: ...`, `Update: ...`
+* Docker & Docker Compose
+* Node.js 18+ (Frontend Local)
+* Python 3.11+ (Backend Local)
 
-✅ Subject 예시
+### Quick Start (with Docker)
 
-```
-Fix: 축제 관리자만 부스 목록에서 모든 데이터를 확인하도록 수정
+```bash
+# 1. Clone the repository
+git clone [https://github.com/SSAFY-14th/FIT-BOSS.git](https://github.com/SSAFY-14th/FIT-BOSS.git)
+cd FIT-BOSS
+
+# 2. Setup Environment Variables
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+
+# 3. Build & Run
+docker-compose up -d --build
+
 ```
 
 ---
 
-## 4) Body(본문) 작성 규칙 (선택)
+## 👨‍💻 Contributors (Team E102)
 
-* 모든 커밋에 필수는 아님(변경이 작으면 생략 가능)
-* 한 줄 최대 **72자 이내 권장**
-* “어떻게”보다 **무엇을/왜**를 중심으로 작성
+| Role | Name | Position & Stack |
+| --- | --- | --- |
+| **Leader** | **김SSAFY** | **Unity / PM**<br>
 
-✅ Body 예시
+<br>- 보스 레이드 시스템 구현, 타격감 최적화 |
+| **Member** | **이Backend** | **Infra / AI Serving**<br>
 
-```
-축제 관리자만 부스 목록에서 모든 데이터를 확인하도록 수정
-  - BoothMapView.vue: 관리자 유형에 따른 부스 페이지 권한 부여
-```
+<br>- CI/CD 파이프라인, Redis 아키텍처, AI 모델 최적화 |
+| **Member** | **박Backend** | **Core Backend**<br>
 
----
+<br>- API 설계, DB 모델링, WebSocket 통신 구현 |
+| **Member** | **최Frontend** | **Frontend Leader**<br>
 
-## 5) Footer(꼬리말) 작성 규칙 (선택)
+<br>- UI/UX 디자인, 대시보드 시각화, 반응형 웹 |
+| **Member** | **정AI** | **AI Engineering**<br>
 
-* 관련 이슈/참고 이슈가 있으면 Footer에 작성
-* 키워드 예시는 아래 기준으로 통일
-
-### 관련 이슈 키워드
-
-| 목적 | 키워드                                          |
-| -- | -------------------------------------------- |
-| 해결 | Closes, Fixes, Resolves / (한글 사용 시) 해결       |
-| 참고 | Ref, Related to, See also / (한글 사용 시) 관련, 참고 |
-
-✅ Footer 예시
-
-```
-해결: #123
-관련: #321
-참고: #222
-```
+<br>- MediaPipe 튜닝, 어댑터 모델 학습 파이프라인 구축 |
 
 ---
 
-## ❌ 부적절한 커밋 메시지 예시
+<div align="center">
 
-* 의미가 불명확한 메시지(다른 사람이 내용을 파악하기 어려움)
+Copyright © 2026 FIT-BOSS Team. All Rights Reserved.
 
-  * 예: `수정`, `버그`, `최종`, `진짜최종`, `test`, `asdf`
+</div>
+
+```
+
+```
