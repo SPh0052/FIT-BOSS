@@ -91,6 +91,30 @@
 - **Adaptive AI (LoRA Style)**: 사용자별 가중치 어댑터(Adapter)를 생성하여, 범용 모델 위에 **개인별 맞춤 보정 레이어** 적용
 - **Hot-Reloading**: 서비스 중단 없이 Redis 이벤트를 통해 개인화 모델을 실시간으로 교체/적용
 
+### 4. 🤖 GenAI-Powered Workout Recommendation
+> **"AI 트레이너가 설계하는 나만의 루틴"**
+- **Google Gemini LLM Integration**: 사용자의 운동 이력, 신체 정보, 약점 근육을 종합 분석하여 **맞춤형 운동 루틴**을 자동 생성
+- **Weak Muscle Detection**: 과거 운동 데이터에서 상대적으로 활성도가 낮은 근육군을 자동 탐지하고, 해당 부위를 강화하는 종목을 우선 추천
+- **Dual Mode**: LLM 기반 정밀 추천과 규칙 기반 빠른 추천을 상황에 따라 선택 가능
+
+![GenAI 운동 추천](/readme_img/GENAI_추천.gif)
+
+### 5. 📊 Interactive Workout Analytics Dashboard
+> **"숫자로 증명하는 나의 성장"**
+- **Multi-Metric Visualization**: Chart.js 기반으로 일별 근활성도(EMG), 자세 정확도(Accuracy), 소모 칼로리를 한눈에 시각화
+- **Trend Analysis**: 운동 기록의 시계열 추이를 통해 근력 향상 추세와 운동 패턴을 직관적으로 파악
+- **Per-Session Detail**: 세트별 횟수, 평균 EMG, 정확도 점수를 세션 단위로 상세 확인 가능
+
+![운동 현황 그래프](/readme_img/운동그래프.gif)
+
+### 6. 👤 Smart Profile Management
+> **"변하는 내 몸, 실시간으로 반영"**
+- **Body Log Tracking**: 체중, 골격근량, 체지방률 등 신체 측정값을 기록하면 이력이 자동 누적되어 체성분 변화 추이를 관리
+- **AI Model Sync**: 프로필 변경 시 캘리브레이션 데이터와 연동하여 개인화 AI 모델의 기준값이 자동 보정
+- **One-Click Update**: 직관적인 모달 UI에서 신체 정보를 간편하게 수정하고 즉시 반영
+
+![신체 정보 수정](/readme_img/나의신체정보_수정.gif)
+
 ---
 
 
