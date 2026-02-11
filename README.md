@@ -32,7 +32,7 @@
 
 ## 🖌️Service Architecture
 
-![](/image.png)
+![](/readme_img/image.png)
 
 ---
 
@@ -70,7 +70,7 @@
     - **LSTM (Error Detection)**: "팔꿈치 전방 이동", "반동 사용" 등 미세한 자세 오류를 실시간 분류
 - **Visual Feedback**: 사용자의 웹캠 위에 AI 스켈레톤과 운동 가이드를 오버레이하여 직관적인 코칭 제공
 
-![](/personal_fitness.gif)
+![](/readme_img/personal_fitness.gif)
 
 ### 2. 🎮 Immersive Unity Boss Raid
 > **"나의 땀방울이 강력한 마법 공격으로"**
@@ -79,11 +79,11 @@
     - 운동 정확도(Accuracy)와 근활성도(EMG)에 따라 `Low` / `Medium` / `High` / `Finisher` 등급의 차별화된 타격 이펙트 발동
 - **Seamless UX**: 웹에서 버튼 클릭 시 `Deep Link`를 통해 설치된 게임 클라이언트를 자동으로 실행하고 세션을 연결
 
-![](/PF-to-game.gif)
+![](/readme_img/PF-to-game.gif)
 
 ### 3. 🧬 Hyper-Personalized AI (MuscleSync)
 
-![Hyper-Personailzed Ai](/Hyper-Personalized-AI-2.gif)
+![Hyper-Personailzed Ai](/readme_img/Hyper-Personalized-AI-2.gif)
 
 
 > **"나보다 내 몸을 더 잘 아는 AI"**
