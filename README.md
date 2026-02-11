@@ -163,7 +163,6 @@ FIT-BOSS/
 * Node.js 18+ (Frontend Local)
 * Python 3.11+ (Backend Local)
 
-로컬에서 **docker-compose 없이**(= MySQL/Redis를 로컬에 직접 띄워서) 테스트하는 형태로 실행 흐름을 **README용 마크다운**으로 정리해 드리겠습니다. 아래는 **(A) 로컬 설치형**과 **(B) Docker로 MySQL/Redis만 단독 실행** 두 가지 버전입니다. 원하시는 방식만 사용하시면 됩니다.
 
 ---
 
@@ -374,7 +373,7 @@ REDIS_HOST=127.0.0.1
 REDIS_PORT=6379
 ```
 
-이후 백/프 실행은 A안의 6)~7)과 동일합니다.
+이후 BE/FE 실행은 A안의 6)~7)과 동일합니다.
 
 ---
 
