@@ -1,7 +1,7 @@
 
 # 🏋️‍♂️ FIT-BOSS : Marker-less AI Fitness Gamification Platform
 
-![Intro](Intro.gif)
+![Intro](/readme_img/Intro.gif)
 
 <div align="center">
 
