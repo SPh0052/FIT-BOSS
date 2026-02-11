@@ -49,13 +49,14 @@
 
 ## 👨‍💻 Contributors (Team E102)
 
-| Role | Name | Position & Stack |
-| --- | --- | --- |
-| **Leader** | **이민수** | **HW / PM**<br><br>- 프로젝트 총괄 및 일정 관리<br>- 근전도(EMG) 센서 하우징 및 웨어러블 케이스 설계·제작 |
-| **Member** | **김미성** | **Infra / Backend**<br><br>- AWS 인프라 구축 및 CI/CD 파이프라인(Jenkins)<br>- REST API&FastAPI 기반 설계 및 Redis 아키텍처 구현 |
-| **Member** | **김태우** | **Unity / Game Client**<br><br>- 유니티 보스 레이드 시스템 및 타격 이펙트 구현<br>- WebSocket/Redis 클라이언트 연동 |
-| **Member** | **황인후** | **AI / Documentaion**<br><br>- MediaPipe 모션 인식 모델 튜닝<br>- 개인화 어댑터 학습 파이프라인 구축 및 서기 |
-| **Member** | **조지호** | **Sensor / Embedded**<br><br>- EMG 생체 신호 데이터 처리 및 필터링<br>- 센서 데이터 통신 최적화<br>- ESP32 하드웨어 설계 및 센서 연동 |
+| Role       | Name                                                                                                                                                               | Position & Stack                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| **Leader** | **이민수** [![Portfolio](https://img.shields.io/badge/View_Portfolio-181717?style=flat-square\&logo=github\&logoColor=white)](https://github.com/dlals335-dev)        | **HW / PM**<br><br>- 프로젝트 총괄 및 일정 관리<br>- 근전도(EMG) 센서 하우징 및 웨어러블 케이스 설계·제작                                           |
+| **Member** | **김미성** [![Portfolio](https://img.shields.io/badge/View_Portfolio-181717?style=flat-square\&logo=github\&logoColor=white)](https://migong0311.github.io/#projects) | **Infra / Backend/ Frontend**<br><br>- AWS 인프라 구축 및 CI/CD 파이프라인(Jenkins)<br>- REST API&FastAPI 기반 설계 및 Redis 아키텍처 구현 |
+| **Member** | **김태우** [![Portfolio](https://img.shields.io/badge/View_Portfolio-181717?style=flat-square\&logo=github\&logoColor=white)](https://github.com/bambinya)           | **Unity / Game Client**<br><br>- 유니티 보스 레이드 시스템 및 타격 이펙트 구현<br>- WebSocket/Redis 클라이언트 연동                            |
+| **Member** | **황인후** [![Portfolio](https://img.shields.io/badge/View_Portfolio-181717?style=flat-square\&logo=github\&logoColor=white)](https://github.com/SPh0052)             | **AI / Documentaion**<br><br>- MediaPipe 모션 인식 모델 튜닝<br>- 개인화 어댑터 학습 파이프라인 구축 및 서기                                   |
+| **Member** | **조지호** [![Portfolio](https://img.shields.io/badge/View_Portfolio-181717?style=flat-square\&logo=github\&logoColor=white)](https://github.com/roussanne)           | **Sensor / Embedded**<br><br>- EMG 생체 신호 데이터 처리 및 필터링<br>- 센서 데이터 통신 최적화<br>- ESP32 하드웨어 설계 및 센서 연동                  |
+
 
 ---
 ---
@@ -69,6 +70,8 @@
     - **LSTM (Error Detection)**: "팔꿈치 전방 이동", "반동 사용" 등 미세한 자세 오류를 실시간 분류
 - **Visual Feedback**: 사용자의 웹캠 위에 AI 스켈레톤과 운동 가이드를 오버레이하여 직관적인 코칭 제공
 
+![](/personal_fitness.gif)
+
 ### 2. 🎮 Immersive Unity Boss Raid
 > **"나의 땀방울이 강력한 마법 공격으로"**
 - **Cross-Platform Sync**: 웹(Vue.js)에서의 운동 데이터가 Redis Pub/Sub을 통해 유니티(Unity) 게임 서버로 **ms 단위 동기화**
@@ -76,6 +79,7 @@
     - 운동 정확도(Accuracy)와 근활성도(EMG)에 따라 `Low` / `Medium` / `High` / `Finisher` 등급의 차별화된 타격 이펙트 발동
 - **Seamless UX**: 웹에서 버튼 클릭 시 `Deep Link`를 통해 설치된 게임 클라이언트를 자동으로 실행하고 세션을 연결
 
+![](/PF-to-game.gif)
 
 ### 3. 🧬 Hyper-Personalized AI (MuscleSync)
 
