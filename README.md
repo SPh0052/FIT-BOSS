@@ -34,6 +34,11 @@
 
 ![](/readme_img/image.png)
 
+## 🛢️ ERD
+
+
+![](/readme_img/erd.png)
+
 ---
 
 ## 🧩 Tech Stack
