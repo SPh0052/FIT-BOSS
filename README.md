@@ -14,7 +14,7 @@
 [![Redis](https://img.shields.io/badge/Redis-7.0-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
 [![Jenkins](https://img.shields.io/badge/Jenkins-CI%2FCD-D24939?style=for-the-badge&logo=jenkins&logoColor=white)](https://www.jenkins.io/)
 
-[🎥 시연 영상 보러가기](https://youtu.be/yZyt_5UgfM4) | [📄 상세 기술 문서(Team Notion)](https://www.notion.so/FIT-BOSS-2e9e7d24dc8481998a18e48e77eddb3b) | [🚀 배포 사이트 **2월 13일 폐쇄**](https://i14e102.p.ssafy.io)
+[🎥 시연 영상 보러가기](https://youtu.be/yZyt_5UgfM4) | [📄 상세 기술 문서(Team Notion)](https://evening-music-b1f.notion.site/FIT-BOSS-2e9e7d24dc8481998a18e48e77eddb3b?source=copy_link) | [🚀 배포 사이트 **2월 13일 폐쇄**](https://i14e102.p.ssafy.io)
 
 </div>
 
