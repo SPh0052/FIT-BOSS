@@ -4,7 +4,7 @@ import AuthCallbackView from '../views/users/AuthCallbackView.vue'
 import OnboardingView from '../views/users/OnboardingView.vue'
 import LobbyView from '../views/users/LobbyView.vue'
 import MyPageView from '../views/users/MyPageView.vue'
-import RankingVIew from '../views/game/RankingVIew.vue'
+import RankingView from '../views/game/RankingView.vue'
 import MuscleSyncView from '../views/health/MuscleSyncView.vue'
 
 
@@ -41,7 +41,7 @@ const router = createRouter({
         {
             path: '/rank',
             name: 'rank',
-            component: RankingVIew
+            component: RankingView
         },
         {
             path: '/muscle-sync',
@@ -57,6 +57,21 @@ const router = createRouter({
             path: '/general-mode',
             name: 'general-mode',
             component: () => import('../views/modes/GeneralModeView.vue')
+        },
+        {
+            path: '/result',
+            name: 'result',
+            component: () => import('../views/ResultView.vue')
+        },
+        {
+            path: '/error/500',
+            name: 'ServerError',
+            component: () => import('../views/errors/ServerErrorView.vue')
+        },
+        {
+            path: '/:pathMatch(.*)*',
+            name: 'NotFound',
+            component: () => import('../views/errors/NotFoundView.vue')
         }
     ]
 })

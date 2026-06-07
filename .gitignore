@@ -1,4 +1,4 @@
-# Created by https://www.toptal.com/developers/gitignore/api/python,vuejs,visualstudiocode
+Python# Created by https://www.toptal.com/developers/gitignore/api/python,vuejs,visualstudiocode
 # Edit at https://www.toptal.com/developers/gitignore?templates=python,vuejs,visualstudiocode
 
 ### Python ###
@@ -180,7 +180,7 @@ pyrightconfig.json
 !.vscode/launch.json
 !.vscode/extensions.json
 !.vscode/*.code-snippets
-
+metadata.json
 # Local History for Visual Studio Code
 .history/
 
@@ -322,9 +322,15 @@ results/
 # ======================
 # Zone.Identifier 파일 (Windows 다운로드 메타데이터)
 *:Zone.Identifier
+*Zone.Identifier
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# ======================
+# Legacy / Unused (대용량)
+# ======================
+ai_models/MIA/
 
 # ======================
 # Jupyter Notebook
@@ -340,6 +346,10 @@ Desktop.ini
 *.tmp
 *.temp
 
+# ======================
+# Executables (대용량)
+# ======================
+
 # Claude Code
 .claude/
 
@@ -349,3 +359,5 @@ musclesinaction/data/
 *.npy
 # 모든 .txt를 무시하되, requirements.txt는 제외
 !requirements.txt
+
+fitboss2026/

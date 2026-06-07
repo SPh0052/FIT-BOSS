@@ -161,7 +161,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import axios from "axios";
 import brandLogo from "/src/assets/logo.png";
@@ -209,12 +209,13 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 const typingText = ref("");
 const fullText = "SYSTEM READY! WELCOME BACK, CHALLENGER!";
 let i = 0;
+let typingTimerId = null;
 
 const typeWriter = () => {
   if (i < fullText.length) {
     typingText.value += fullText.charAt(i);
     i++;
-    setTimeout(typeWriter, 35);
+    typingTimerId = setTimeout(typeWriter, 35);
   }
 };
 
@@ -231,6 +232,8 @@ const getParticleStyle = () => {
     opacity: Math.random() * 0.5 + 0.15,
   };
 };
+
+let gameTimerId = null;
 
 // 로그아웃 처리
 const handleLogout = () => {
@@ -282,15 +285,27 @@ const startGame = async () => {
       headers: { Authorization: `Bearer ${token}` },
     });
 
-    // 4. 딥링크 생성
-    const deepLink = `fitboss://start?token=${token}&userId=${myUserId.value}`;
+    // 4. 딥링크 생성 (Redis 연결 정보 포함 → Unity가 Pub/Sub 구독)
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '';
+    // 배포: API URL에서 호스트 추출 (예: https://i14e102.p.ssafy.io → i14e102.p.ssafy.io)
+    // 로컬: localhost
+    let redisHost = '127.0.0.1';
+    try {
+      const urlObj = new URL(apiBaseUrl);
+      if (urlObj.hostname !== 'localhost' && urlObj.hostname !== '127.0.0.1') {
+        redisHost = urlObj.hostname;
+      }
+    } catch (e) { /* 기본값 유지 */ }
+    const redisAddr = `${redisHost}:6379`;
+    const channel = `exercise:session:${myUserId.value}`;
+    const deepLink = `fitboss://start?token=${token}&userId=${myUserId.value}&redisAddr=${encodeURIComponent(redisAddr)}&channel=${encodeURIComponent(channel)}`;
     console.log(`[DeepLink] 실행 시도: ${deepLink}`);
 
     // 5. PC 프로그램 실행 (설치되어 있다면 실행됨)
     window.location.href = deepLink;
 
     // 실행 시도 후 로딩 상태 해제 (자동 감지 로직 제거됨)
-    setTimeout(() => {
+    gameTimerId = setTimeout(() => {
       isLoading.value = false;
     }, 1000);
   } catch (error) {
@@ -302,7 +317,7 @@ const startGame = async () => {
 // [추가됨] 런처 다운로드 함수
 const downloadLauncher = () => {
   // 실제 파일 경로로 수정 필요
-  window.location.href = "https://i14e102.p.ssafy.io/download/FitBoss.exe";
+  window.location.href = "https://i14e102.p.ssafy.io/download/FitBoss_SetUp_2.0.exe";
   // window.location.href = "http://localhost:5173/download/FitBoss.exe";
 };
 
@@ -358,6 +373,11 @@ onMounted(async () => {
       handleLogout(); // 로그아웃 및 홈으로 이동
     }
   }
+});
+
+onUnmounted(() => {
+  if (typingTimerId) clearTimeout(typingTimerId);
+  if (gameTimerId) clearTimeout(gameTimerId);
 });
 </script>
 

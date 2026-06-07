@@ -29,22 +29,30 @@ def get_weekly_ranking(
 @router.post("/reset-weekly")
 def reset_weekly_ranking(
     db: Session = Depends(get_db),
-    # 관리자 권한 체크가 있으면 좋지만, 지금은 테스트니 생략
+    current_user: User = Depends(get_current_user)
 ):
     """
-    [테스트용] 모든 게임 로그의 점수를 0으로 초기화합니다.
-    주의: 실제 운영 시에는 '이번 주' 데이터만 필터링하거나, 
-    기존 기록을 History 테이블로 옮기고 0으로 만드는 방식을 권장합니다.
+    [관리자용] 이번 주 게임 로그의 점수를 0으로 초기화합니다.
+    인증 필수 - 로그인된 사용자만 호출 가능
     """
+    from datetime import datetime, timedelta
+
     try:
-        # game_logs 테이블의 모든 score를 0으로, is_clear를 False로 업데이트
-        db.query(GameLog).update({
+        # 이번 주 월요일 00:00 계산
+        today = datetime.now()
+        start_of_week = today - timedelta(days=today.weekday())
+        start_of_week = start_of_week.replace(hour=0, minute=0, second=0, microsecond=0)
+
+        # 이번 주 데이터만 초기화 (전체 기록 보존)
+        db.query(GameLog).filter(
+            GameLog.played_at >= start_of_week
+        ).update({
             GameLog.score: 0,
-            GameLog.is_clear: False  # 랭킹 집계에서 제외되도록(쿼리에 따라 다름)
+            GameLog.is_clear: False
         })
         db.commit()
-        return {"status": "success", "message": "모든 랭킹 점수가 초기화되었습니다."}
-        
+        return {"status": "success", "message": "이번 주 랭킹이 초기화되었습니다."}
+
     except Exception as e:
         db.rollback()
         return {"status": "error", "message": str(e)}

@@ -16,6 +16,10 @@ SQLALCHEMY_DATABASE_URL = f"mysql+pymysql://{settings.MYSQL_USER}:{settings.MYSQ
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,
     echo=False,
+    pool_pre_ping=True,        # 연결 유효성 자동 체크 (stale connection 방지)
+    pool_recycle=3600,         # 1시간마다 연결 재사용 (MySQL wait_timeout 대응)
+    pool_size=10,              # 기본 연결 풀 크기
+    max_overflow=20,           # 추가 연결 허용 수
 )
 
 # ----------------------------------------------------------------
@@ -47,12 +51,21 @@ def get_db():
 # 3. Redis(비동기) 연결 설정
 # ----------------------------------------------------------------
 # 비동기 처리를 위해 redis.asyncio를 사용합니다.
-redis_client = redis.Redis(
-    host=settings.REDIS_HOST,  # 환경변수에서 로드 (기본값: localhost)
+# 커넥션 풀 설정: WebSocket 폴링(frame/data/pubsub)이 동시에 실행되므로
+# 충분한 커넥션을 확보해야 커넥션 경합이 발생하지 않습니다.
+redis_pool = redis.ConnectionPool(
+    host=settings.REDIS_HOST,
     port=settings.REDIS_PORT,
     db=settings.REDIS_DB,
-    decode_responses=True,     # True 설정 시, 데이터를 bytes가 아닌 str(문자열)로 반환합니다.
+    decode_responses=True,
+    max_connections=20,          # 최대 연결 수 (동시 WebSocket 유저 수 고려)
+    socket_timeout=5,            # 소켓 읽기 타임아웃 (초)
+    socket_connect_timeout=3,    # 연결 타임아웃 (초)
+    retry_on_timeout=True,       # 타임아웃 시 자동 재시도
+    health_check_interval=30,    # 30초마다 연결 상태 체크
 )
+
+redis_client = redis.Redis(connection_pool=redis_pool)
 
 async def get_redis():
     """

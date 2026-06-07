@@ -140,7 +140,7 @@ def get_user_profile(db: Session, user_id: int):
     latest_log = db.execute(stmt).scalars().first()
 
     # 3. [추가] 통계 계산 (총 칼로리 & 총 플레이 시간)
-    
+
     # (1) 총 플레이 시간: GameLog 전체 합산 (JOIN 불필요)
     time_stmt = (
         select(func.sum(GameLog.play_time))
@@ -167,12 +167,6 @@ def get_user_profile(db: Session, user_id: int):
     }
     DEFAULT_MET = 3.5
 
-    # HealthLog와 Sport 정보가 있는 로그만 조회하여 칼로리 계산
-    logs_stmt = (
-        select(GameLog, HealthLog, Sport)
-        .join(HealthLog, GameLog.health_log_id == HealthLog.health_log_id)
-        .join(Sport, HealthLog.sports_id == Sport.sports_id)
-    )
     for row in results:
         game_log: GameLog = row[0]   # type: ignore
         # boss: Boss = row[1]        # type: ignore (필요 시 사용)
@@ -180,12 +174,12 @@ def get_user_profile(db: Session, user_id: int):
 
         # 해당 판의 플레이 시간
         play_time = game_log.play_time if game_log.play_time else 0
-        
+
         # 칼로리 계산
         met = DEFAULT_MET
         if sport.name in MET_VALUES:
             met = MET_VALUES[sport.name]
-        
+
         # 공식: MET * kg * hour
         hours = play_time / 3600.0
         burned = met * user_weight * hours
@@ -209,9 +203,6 @@ def get_user_profile(db: Session, user_id: int):
         "arm_length_u": latest_log.arm_length_u if latest_log else None,
         "arm_length_l": latest_log.arm_length_l if latest_log else None,
         "has_disease": latest_log.has_disease if latest_log else None,
-        # [참고] 운동 목표 등은 User 테이블이나 별도 목표 테이블로 관리 필요
-        "exercise_goal": user.exercise_goal,
-        "exercise_goal_time": user.exercise_goal_time,
         "recorded_at": latest_log.recorded_at if latest_log else None,
         
         # [추가] 로비 통계 (동적 계산)

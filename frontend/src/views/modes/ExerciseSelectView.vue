@@ -84,6 +84,71 @@
         <span class="footer-text">AI COACH READY</span>
       </footer>
     </main>
+
+    <!-- 세트/횟수 입력 모달 -->
+    <Teleport to="body">
+      <Transition name="modal-fade">
+        <div v-if="showSetupModal" class="modal-overlay" @click.self="showSetupModal = false">
+          <div class="setup-modal">
+            <!-- 배경 글로우 -->
+            <div class="modal-glow"></div>
+
+            <!-- 상단 아이콘 + 제목 -->
+            <div class="modal-header">
+              <div class="icon-ring">
+                <span class="modal-icon">{{ selectedExercise?.icon }}</span>
+              </div>
+              <div class="header-text">
+                <h2 class="modal-title">{{ selectedExercise?.name }}</h2>
+                <p class="modal-sub">운동 목표를 설정하세요</p>
+              </div>
+            </div>
+
+            <!-- 세트 / 횟수 입력 (좌우 대칭) -->
+            <div class="stepper-row">
+              <div class="stepper-card">
+                <span class="stepper-label">세트</span>
+                <div class="stepper-controls">
+                  <button class="stepper-btn" @click="inputSets = Math.max(1, inputSets - 1)">
+                    <span class="btn-icon">−</span>
+                  </button>
+                  <span class="stepper-value">{{ inputSets }}</span>
+                  <button class="stepper-btn" @click="inputSets = Math.min(10, inputSets + 1)">
+                    <span class="btn-icon">+</span>
+                  </button>
+                </div>
+                <span class="stepper-unit">SETS</span>
+              </div>
+
+              <div class="stepper-divider"></div>
+
+              <div class="stepper-card">
+                <span class="stepper-label">횟수</span>
+                <div class="stepper-controls">
+                  <button class="stepper-btn" @click="inputReps = Math.max(1, inputReps - 1)">
+                    <span class="btn-icon">−</span>
+                  </button>
+                  <span class="stepper-value">{{ inputReps }}</span>
+                  <button class="stepper-btn" @click="inputReps = Math.min(30, inputReps + 1)">
+                    <span class="btn-icon">+</span>
+                  </button>
+                </div>
+                <span class="stepper-unit">REPS</span>
+              </div>
+            </div>
+
+            <!-- 하단 버튼 -->
+            <div class="modal-actions">
+              <button class="btn-cancel" @click="showSetupModal = false">취소</button>
+              <button class="btn-start" @click="confirmAndStart">
+                <span>운동 시작</span>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -139,14 +204,31 @@ const getParticleStyle = () => {
   };
 };
 
-// 운동 선택 및 이동
+// 세트/횟수 입력 모달
+const showSetupModal = ref(false);
+const selectedExercise = ref(null);
+const inputSets = ref(3);
+const inputReps = ref(5);
+
+// 운동 선택 → 모달 열기
 const selectExercise = (exerciseType) => {
-  const selected = exercises.value.find((e) => e.type === exerciseType);
+  selectedExercise.value = exercises.value.find((e) => e.type === exerciseType);
+  inputSets.value = 3;
+  inputReps.value = 5;
+  showSetupModal.value = true;
+};
+
+// 모달에서 확인 → 이동
+const confirmAndStart = () => {
+  if (!selectedExercise.value) return;
+  showSetupModal.value = false;
   router.push({
     path: "/general-mode",
     query: {
-      type: exerciseType,
-      sportsId: selected?.sportsId || 1,
+      type: selectedExercise.value.type,
+      sportsId: selectedExercise.value.sportsId || 1,
+      sets: inputSets.value,
+      reps: inputReps.value,
     },
   });
 };
@@ -526,6 +608,280 @@ const goBack = () => {
 @keyframes blink {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.55; transform: scale(0.85); }
+}
+
+/* ============================================================
+   Setup Modal — Dark Trendy Theme
+   ============================================================ */
+
+/* Transition */
+.modal-fade-enter-active,
+.modal-fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+.modal-fade-enter-active .setup-modal,
+.modal-fade-leave-active .setup-modal {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+}
+.modal-fade-enter-from,
+.modal-fade-leave-to {
+  opacity: 0;
+}
+.modal-fade-enter-from .setup-modal {
+  transform: scale(0.9) translateY(20px);
+  opacity: 0;
+}
+.modal-fade-leave-to .setup-modal {
+  transform: scale(0.95);
+  opacity: 0;
+}
+
+/* Overlay */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 10, 20, 0.65);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Modal Card */
+.setup-modal {
+  position: relative;
+  width: 460px;
+  padding: 40px 40px 32px;
+  border-radius: 24px;
+  background: #1e1e2e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
+  overflow: visible;
+  box-shadow:
+    0 24px 80px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+}
+
+.modal-glow {
+  position: absolute;
+  top: -40%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.25) 0%, transparent 70%);
+  pointer-events: none;
+  filter: blur(40px);
+  z-index: -1;
+}
+
+/* Header — flex row: icon left, text right */
+.modal-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 32px;
+}
+
+.icon-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+  border-radius: 50%;
+  background: rgba(99, 102, 241, 0.12);
+  border: 2px solid rgba(99, 102, 241, 0.25);
+}
+
+.modal-icon {
+  font-size: 2.2rem;
+  filter: drop-shadow(0 0 12px rgba(99, 102, 241, 0.5));
+}
+
+.header-text {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.modal-title {
+  display: block;
+  margin: 0 0 8px 0;
+  padding: 0;
+  font-family: "Pretendard", sans-serif;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #f0f0ff;
+  letter-spacing: -0.5px;
+  line-height: 1.2;
+}
+
+.modal-sub {
+  display: block;
+  margin: 0;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.5);
+  font-weight: 500;
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+
+/* Stepper Row — 좌우 대칭 */
+.stepper-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  margin-bottom: 32px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 18px;
+  overflow: visible;
+}
+
+.stepper-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 12px 20px;
+  gap: 8px;
+}
+
+.stepper-divider {
+  width: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  align-self: stretch;
+}
+
+.stepper-label {
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.4);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+}
+
+.stepper-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stepper-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  padding: 0;
+}
+
+.btn-icon {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1;
+  user-select: none;
+}
+
+.stepper-btn:hover {
+  background: rgba(99, 102, 241, 0.3);
+  border-color: rgba(99, 102, 241, 0.5);
+  transform: scale(1.08);
+}
+
+.stepper-btn:hover .btn-icon {
+  color: #c7d2fe;
+}
+
+.stepper-btn:active {
+  transform: scale(0.95);
+}
+
+.stepper-value {
+  font-family: "Orbitron", sans-serif;
+  font-size: 2.6rem;
+  font-weight: 900;
+  color: #ffffff;
+  min-width: 48px;
+  text-align: center;
+  text-shadow: 0 0 30px rgba(99, 102, 241, 0.5), 0 0 60px rgba(99, 102, 241, 0.2);
+  line-height: 1;
+}
+
+.stepper-unit {
+  font-family: "Orbitron", sans-serif;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: rgba(99, 102, 241, 0.6);
+  letter-spacing: 2px;
+}
+
+/* Buttons */
+.modal-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.btn-cancel {
+  flex: 1;
+  padding: 15px 20px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.btn-start {
+  flex: 2;
+  padding: 15px 24px;
+  border-radius: 14px;
+  border: none;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  font-weight: 800;
+  font-size: 1rem;
+  color: #fff;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  box-shadow: 0 8px 32px rgba(99, 102, 241, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-start:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 40px rgba(99, 102, 241, 0.5);
+  background: linear-gradient(135deg, #7c7ff7, #9d78fa);
+}
+
+.btn-start:active {
+  transform: translateY(0);
 }
 
 /* Responsive */

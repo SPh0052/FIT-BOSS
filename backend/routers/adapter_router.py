@@ -32,6 +32,7 @@ from pydantic import BaseModel
 from db.database import get_db, redis_client
 from routers.account_router import get_current_user
 from db.models import User
+from config import settings
 
 # Redis 채널 (어댑터 리로드 신호용)
 ADAPTER_RELOAD_CHANNEL = "adapter:reload"
@@ -43,16 +44,25 @@ logger = logging.getLogger(__name__)
 ADAPTERS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'adapters')
 
 # 캘리브레이션 데이터 저장 디렉토리
-CALIBRATION_DIR = os.path.join(
+CALIBRATION_DIR = os.getenv('CALIBRATION_DIR', os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
     'ai_models', 'projects', '덤벨컬모델_경량화_ai모델', 'calibration_data'
-)
+))
 
 # AI 모델 디렉토리 (train_adapter.py 경로)
-AI_MODELS_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-    'ai_models', 'projects', '덤벨컬모델_경량화_ai모델'
-)
+def get_ai_models_dir():
+    if settings.AI_MODELS_DIR and os.path.exists(settings.AI_MODELS_DIR):
+        print(f"[AdapterRouter] Using configured AI_MODELS_DIR: {settings.AI_MODELS_DIR}")
+        return settings.AI_MODELS_DIR
+        
+    # 기본값: 상대 경로
+    default_dir = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+        'ai_models', 'projects', '덤벨컬모델_경량화_ai모델'
+    )
+    return default_dir
+
+AI_MODELS_DIR = get_ai_models_dir()
 
 # 학습 상태 관리 (메모리 기반 - 실제 서비스에서는 Redis 사용 권장)
 class TrainingStatus(str, Enum):
@@ -354,9 +364,13 @@ def run_training_subprocess(user_id: int):
 
         logger.info(f"학습 시작: user_id={user_id}, script={train_script}")
 
+        # 환경 변수 전달 (CALIBRATION_DIR 등)
+        env = os.environ.copy()
+
         result = subprocess.run(
             [python_exe, train_script, '--user_id', str(user_id)],
             cwd=AI_MODELS_DIR,
+            env=env,
             capture_output=True,
             text=True,
             timeout=300  # 5분 타임아웃
@@ -388,15 +402,22 @@ def run_training_subprocess(user_id: int):
             }
             logger.info(f"학습 완료: user_id={user_id}")
 
-            # Redis Pub/Sub로 리로드 신호 발행
+            # Redis Pub/Sub로 리로드 신호 발행 (sync 함수이므로 sync redis 사용)
             try:
+                import redis as sync_redis
+                from db.config import settings
+                sync_r = sync_redis.Redis(
+                    host=settings.REDIS_HOST, port=settings.REDIS_PORT,
+                    db=settings.REDIS_DB, decode_responses=True
+                )
                 reload_message = json.dumps({
                     'user_id': user_id,
                     'action': 'reload',
                     'adapter_path': os.path.join(backend_adapter_dir, 'adapter.pth'),
                     'timestamp': datetime.now().isoformat()
                 })
-                redis_client.publish(ADAPTER_RELOAD_CHANNEL, reload_message)
+                sync_r.publish(ADAPTER_RELOAD_CHANNEL, reload_message)
+                sync_r.close()
                 logger.info(f"Redis 리로드 신호 발행: user_id={user_id}, channel={ADAPTER_RELOAD_CHANNEL}")
             except Exception as redis_err:
                 logger.warning(f"Redis 발행 실패 (무시됨): {redis_err}")

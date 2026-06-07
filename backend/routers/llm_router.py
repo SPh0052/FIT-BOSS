@@ -117,40 +117,9 @@ async def get_workout_stats(
 
 
 # ==========================================
-# AI 모델 -> 백엔드 근활성도 저장 API
+# AI 모델 -> 백엔드 근활성도 저장 API (JWT 인증 버전)
+# NOTE: 비인증 POST /exercise/muscle-activity 는 LLM_Reasoning_Ability/routers/exercise_router.py 에서 처리
 # ==========================================
-@router.post(
-    "/exercise/muscle-activity",
-    response_model=MuscleActivityResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="근활성도 데이터 저장 (Body에서 user_id)",
-    tags=["AI Model Integration"]
-)
-def save_muscle_activity(
-    request: MuscleActivityRequest,
-    db: Session = Depends(get_db)
-):
-    """
-    AI 모델(RunPod)로부터 세션 종료 후 근활성도 데이터를 수신하여 저장합니다.
-
-    **Trigger**: 운동 세션 종료 시 AI 모델에서 1회 호출
-
-    **Request Body**:
-    - **user_id**: 사용자 ID (필수)
-    - **sports_id**: 운동 종목 ID (필수) - 1=SideLunge, 2=DumbbellCurl, 3=Squat
-    - **muscle_activity**: 근활성도 (0-100, 필수)
-    - **accuracy_score**: 자세 정확도 (0-100, 선택)
-    - **set_count**: 세트 번호 (선택, 기본값 1)
-    - **count**: 반복 횟수 (선택, 기본값 1)
-
-    **Returns**:
-    - **success**: 저장 성공 여부
-    - **message**: 결과 메시지
-    - **health_log_id**: 생성된 HealthLog ID
-    """
-    return create_muscle_activity_log(db, request)
-
-
 @router.post(
     "/exercise/muscle-activity/auth",
     response_model=MuscleActivityResponse,

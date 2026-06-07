@@ -21,37 +21,32 @@ import signal
 # ============================================================
 # Conda/Python 경로 설정
 # ============================================================
-# 사용자 환경에 맞는 Conda 기본 경로
-CONDA_BASE_PATH = r"C:\Users\SSAFY\miniforge3"
+# 사용자 환경에 맞는 Conda 기본 경로 (환경변수로 설정 가능)
+CONDA_BASE_PATH = os.environ.get("CONDA_BASE_PATH", r"C:\Users\SSAFY\miniforge3")
 
 def get_python_executable() -> str:
     """
-    현재 활성화된 가상환경 또는 Conda의 Python 실행 파일 경로 반환
+    현재 실행 중인 Python 경로가 venv 내부인지 확인하거나 절대 경로 반환
     """
-    # 1. 현재 실행 중인 Python 경로가 miniforge3 내부인지 확인
+    # 1. 가상환경(venv) 내부에서 실행 중이라면 해당 경로 우선 사용
     current_python = sys.executable
-    if "miniforge3" in current_python or "conda" in current_python.lower():
-        print(f"[AIService] Using current Python: {current_python}")
+    if "venv" in current_python:
         return current_python
 
-    # 2. CONDA_PREFIX 환경 변수 확인 (활성화된 가상환경)
+    # 2. Linux 배포 환경의 특정 경로 확인 (사용자 로그 기반)
+    linux_venv_python = "/var/lib/jenkins/workspace/test-BE-deploy/backend/venv/bin/python3"
+    if os.name != 'nt' and os.path.exists(linux_venv_python):
+        return linux_venv_python
+
+    # 3. Windows 환경 (기존 로직 유지)
     conda_prefix = os.environ.get("CONDA_PREFIX")
     if conda_prefix:
-        python_path = os.path.join(conda_prefix, "python.exe")
+        ext = ".exe" if os.name == 'nt' else ""
+        python_path = os.path.join(conda_prefix, f"python{ext}")
         if os.path.exists(python_path):
-            print(f"[AIService] Using CONDA_PREFIX Python: {python_path}")
             return python_path
 
-    # 3. Conda base 경로의 Python 사용
-    base_python = os.path.join(CONDA_BASE_PATH, "python.exe")
-    if os.path.exists(base_python):
-        print(f"[AIService] Using Conda base Python: {base_python}")
-        return base_python
-
-    # 4. 최후의 수단: 현재 Python
-    print(f"[AIService] Fallback to sys.executable: {current_python}")
     return current_python
-
 
 @dataclass
 class AIProcessInfo:
@@ -62,6 +57,7 @@ class AIProcessInfo:
     session_id: str
     started_at: datetime
     camera_index: int = 0
+    log_handle: Optional[object] = None
 
 
 class AIInferenceService:
@@ -96,12 +92,53 @@ class AIInferenceService:
         # 기본값 반환
         return possible_paths[-1]
 
+    def _kill_orphan_processes(self, user_id: int):
+        """
+        고아(orphan) AI 프로세스 강제 종료
+
+        백엔드 재시작 시 active_processes 딕셔너리가 초기화되어
+        이전에 실행된 AI 프로세스를 추적할 수 없음.
+        시스템 프로세스 목록에서 realtime_exercise_runner.py --user_id {user_id}를
+        실행 중인 프로세스를 찾아 강제 종료.
+        """
+        try:
+            if os.name == 'nt':
+                # Windows: PowerShell로 프로세스 검색 및 종료
+                ps_cmd = (
+                    f"Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | "
+                    f"Where-Object {{ $_.CommandLine -like '*realtime_exercise_runner*--user_id {user_id}*' }} | "
+                    f"ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force; "
+                    f"Write-Host \"Killed PID=$($_.ProcessId)\" }}"
+                )
+                result = subprocess.run(
+                    ['powershell.exe', '-Command', ps_cmd],
+                    capture_output=True, text=True, timeout=10
+                )
+                if result.stdout.strip():
+                    for line in result.stdout.strip().split('\n'):
+                        print(f"[AIService] {line.strip()}")
+                else:
+                    print(f"[AIService] No orphan processes found for user {user_id}")
+            else:
+                # Linux/Mac: pkill 사용
+                subprocess.run(
+                    ['pkill', '-f', f'realtime_exercise_runner.*--user_id {user_id}'],
+                    timeout=5
+                )
+                print(f"[AIService] Sent pkill for orphan processes (user {user_id})")
+
+        except subprocess.TimeoutExpired:
+            print(f"[AIService] Orphan process search timed out for user {user_id}")
+        except Exception as e:
+            print(f"[AIService] Orphan cleanup warning: {e}")
+
     async def start_inference(
         self,
         user_id: int,
         exercise_type: str,
         session_id: str,
-        camera_index: int = 0
+        camera_index: int = 0,
+        target_reps: int = 3,
     ) -> Dict:
         """
         AI 추론 프로세스 시작
@@ -141,6 +178,12 @@ class AIInferenceService:
             print(f"[AIService] Stopping existing process for user {user_id}")
             await self.stop_inference(user_id)
 
+        # [Fix] 고아 프로세스 강제 종료 (백엔드 재시작 후에도 이전 AI 프로세스 정리)
+        print(f"[AIService] Checking for orphan AI processes for user {user_id}...")
+        self._kill_orphan_processes(user_id)
+        # 카메라 해제 대기 (프로세스 종료 후 카메라 핸들 해제에 시간 필요)
+        await asyncio.sleep(1)
+
         # 스크립트 경로 확인
         script_path = os.path.join(self.script_dir, "realtime_exercise_runner.py")
         print(f"[AIService] Script path: {script_path}")
@@ -166,13 +209,15 @@ class AIInferenceService:
                 "--exercise", exercise_type,
                 "--user_id", str(user_id),
                 "--session_id", session_id,
-                "--camera", str(camera_index),
+                "--camera", "redis",
+                "--target_reps", str(target_reps),
             ]
 
             print(f"[AIService] Command: {' '.join(cmd)}")
 
             # 환경 변수 복사 (현재 환경 전달)
             env = os.environ.copy()
+            env["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
             # PYTHONIOENCODING 설정으로 한글 출력 문제 방지
             env["PYTHONIOENCODING"] = "utf-8"
             print(f"[AIService] CONDA_PREFIX: {env.get('CONDA_PREFIX', 'Not set')}")
@@ -206,14 +251,15 @@ class AIInferenceService:
             )
             print(f"[AIService] Subprocess created with PID: {process.pid}")
 
-            # 프로세스 정보 저장
+            # 프로세스 정보 저장 (log_handle 포함 - 종료 시 닫기 위해)
             self.active_processes[user_id] = AIProcessInfo(
                 process=process,
                 user_id=user_id,
                 exercise_type=exercise_type,
                 session_id=session_id,
                 started_at=datetime.now(),
-                camera_index=camera_index
+                camera_index=camera_index,
+                log_handle=log_handle
             )
 
             print(f"[AIService] Process started for user {user_id}: PID={process.pid}")
@@ -322,6 +368,13 @@ class AIInferenceService:
                     process.kill()
                     process.wait()
 
+            # 로그 파일 핸들 닫기
+            if proc_info.log_handle:
+                try:
+                    proc_info.log_handle.close()
+                except Exception:
+                    pass
+
             # 목록에서 제거
             del self.active_processes[user_id]
 
@@ -334,6 +387,12 @@ class AIInferenceService:
             print(f"[AIService] Error stopping process: {e}")
             # 에러가 나도 목록에서는 제거
             if user_id in self.active_processes:
+                proc_info = self.active_processes[user_id]
+                if proc_info.log_handle:
+                    try:
+                        proc_info.log_handle.close()
+                    except Exception:
+                        pass
                 del self.active_processes[user_id]
             return {
                 "success": False,

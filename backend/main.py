@@ -72,15 +72,24 @@ load_dotenv()
 # 스케줄러 함수 - 주간 랭킹 초기화
 # ==========================================
 def reset_weekly_ranking_job():
-    """매주 월요일 오전 9시에 실행: 모든 점수/클리어 기록 초기화"""
+    """매주 월요일 오전 9시에 실행: 지난 주 점수/클리어 기록 초기화"""
+    from datetime import datetime, timedelta
+
     db: Session = SessionLocal()
     try:
-        db.query(GameLog).update({
+        # 지난 주 범위 계산 (오늘이 월요일이므로 7일 전 ~ 오늘 00:00)
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        last_week_start = today - timedelta(days=7)
+
+        db.query(GameLog).filter(
+            GameLog.played_at >= last_week_start,
+            GameLog.played_at < today
+        ).update({
             GameLog.score: 0,
             GameLog.is_clear: False
         })
         db.commit()
-        print("[Scheduler] Weekly ranking reset completed")
+        print("[Scheduler] Weekly ranking reset completed (last week only)")
     except Exception as e:
         print(f"[Scheduler Error] {e}")
         db.rollback()
@@ -101,6 +110,14 @@ async def lifespan(app: FastAPI):
     )
     scheduler.start()
     print("[Server] Scheduler started")
+
+    # Redis 설정 (BGSAVE 에러 무시)
+    try:
+        from db.database import redis_client
+        await redis_client.config_set("stop-writes-on-bgsave-error", "no")
+        print("[Redis] Config set: stop-writes-on-bgsave-error = no")
+    except Exception as e:
+        print(f"[Redis] Config set failed: {e}")
 
     yield  # 서버 실행 중
 
@@ -137,13 +154,13 @@ origins = [
     "https://i14e102.p.ssafy.io:443",
 ]
 
-# 로컬호스트 및 사설 IP 대역 허용 (포트 무관)
-origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?"
-
+    # 로컬호스트 및 사설 IP 대역 허용 (포트 무관)
+    # origin_regex = r"https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?"
+    # origin_regex = r"https?://.*"
+    
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
-    allow_origin_regex=origin_regex, # Regex로 유연하게 허용
+    allow_origins=["*"],  # [Fix] 모든 오리진 허용 (WebSocket 403 해결)
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -160,6 +177,8 @@ app.include_router(game_router.router)                                     # /ap
 app.include_router(rank_router.router, tags=["Ranking"])                   # /api/v1/game/ranking/*
 app.include_router(sensor_router.router)                                   # /ws/sensor
 app.include_router(llm_router.router)                                      # /api/v1/llm/*
+# [Fix] realtime_router는 WebSocket(/ws/*)과 REST API(/api/v1/realtime/*)를 모두 포함
+# prefix 없이 등록하여 WebSocket 경로가 /ws/exercise/{user_id}가 되도록 함
 app.include_router(realtime_router.router)                                 # /ws/exercise/* & /api/v1/realtime/*
 app.include_router(adapter_router.router)                                  # /api/v1/adapter/*
 
