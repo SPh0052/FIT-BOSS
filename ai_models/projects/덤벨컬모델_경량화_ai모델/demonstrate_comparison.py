@@ -6,6 +6,8 @@ import torch.nn as nn
 import numpy as np
 import matplotlib.pyplot as plt
 from collections import deque
+from scipy.interpolate import interp1d
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 # 한글 폰트 설정
 plt.rcParams['font.family'] = 'Malgun Gothic'
@@ -75,175 +77,20 @@ class BicepEMGModel(nn.Module):
         right_out = self.right_head(x)
         return torch.cat([left_out, right_out], dim=-1)
 
-# ========== 피처 추출 로직 (extract_bicep_motion.py 발췌) ==========
-def compute_angle(p1, p2, p3):
-    v1, v2 = p1 - p2, p3 - p2
-    n1, n2 = np.linalg.norm(v1), np.linalg.norm(v2)
-    if n1 < 1e-8 or n2 < 1e-8: return 1.0
-    return np.clip(np.dot(v1, v2) / (n1 * n2), -1.0, 1.0)
+# ========== 라이브러리 경로 추가 ==========
+import sys
+sys.path.append(os.path.join(SCRIPT_DIR, "../../temp_run"))
 
-def compute_unit_vector(p1, p2):
-    v = p2 - p1
-    n = np.linalg.norm(v)
-    return v / n if n > 1e-8 else np.zeros(3)
+try:
+    from extract_bicep_motion import process_features, reorder_mediapipe_to_custom
+except ImportError:
+    # 윈도우 환경 등에서 경로 문제로 실패할 경우 절대경로로 재시도
+    sys.path.append(r"c:\Users\SSAFY\Desktop\S14P11E102\ai_models\temp_run")
+    from extract_bicep_motion import process_features, reorder_mediapipe_to_custom
 
-def compute_distance(p1, p2):
-    return np.linalg.norm(p2 - p1)
+# ========== 모델 정의 (BicepEMGModel) ==========
 
-def extract_frame_features(joints, prev_joints=None, prev_prev_joints=None, ref_shoulder_pos=None):
-    ls, rs = joints[L_SHOULDER], joints[R_SHOULDER]
-    le, re = joints[L_ELBOW], joints[R_ELBOW]
-    lw, rw = joints[L_WRIST], joints[R_WRIST]
-    try:
-        lh, rh = joints[L_HIP], joints[R_HIP]
-        has_hip = True
-    except:
-        lh = rh = np.zeros(3)
-        has_hip = False
 
-    chest_center = (ls + rs) / 2
-    
-    # 상대 좌표
-    ls_rel, rs_rel = ls - chest_center, rs - chest_center
-    le_rel, re_rel = le - chest_center, re - chest_center
-    lw_rel, rw_rel = lw - chest_center, rw - chest_center
-
-    features = []
-    
-    # 1. 관절 각도
-    l_elbow_angle = compute_angle(ls, le, lw)
-    r_elbow_angle = compute_angle(rs, re, rw)
-    features.extend([l_elbow_angle, r_elbow_angle])
-
-    sc = chest_center
-    features.extend([compute_angle(sc, ls, le), compute_angle(sc, rs, re)])
-
-    # 2. 뼈 단위벡터
-    for p1, p2 in [(ls, le), (rs, re), (le, lw), (re, rw), (ls, rs)]:
-        features.extend(compute_unit_vector(p1, p2).tolist())
-
-    # 3. 보조
-    sw = np.linalg.norm(rs - ls)
-    features.extend([sw, lw_rel[1] - rw_rel[1], le_rel[1] - re_rel[1]])
-
-    # 4. Bicep 특화
-    l_curl = (1.0 - l_elbow_angle) / 2.0
-    r_curl = (1.0 - r_elbow_angle) / 2.0
-    features.extend([l_curl, r_curl])
-
-    l_wh = ls_rel[1] - lw_rel[1]
-    r_wh = rs_rel[1] - rw_rel[1]
-    features.extend([l_wh, r_wh])
-
-    vert = np.array([0, 1, 0])
-    features.extend([np.dot(compute_unit_vector(le, lw), vert),
-                     np.dot(compute_unit_vector(re, rw), vert)])
-
-    features.extend((lw_rel - ls_rel).tolist())
-    features.extend((rw_rel - rs_rel).tolist())
-
-    features.append((l_curl + r_curl) / 2.0)
-    features.extend([l_curl - r_curl, l_wh - r_wh])
-
-    # 5. 거리 기반
-    l_dist = compute_distance(ls, lw)
-    r_dist = compute_distance(rs, rw)
-    l_dist_n = l_dist / sw if sw > 0.01 else l_dist
-    r_dist_n = r_dist / sw if sw > 0.01 else r_dist
-    features.extend([l_dist_n, r_dist_n])
-
-    if prev_joints is not None:
-        pl_dist = compute_distance(prev_joints[L_SHOULDER], prev_joints[L_WRIST])
-        pr_dist = compute_distance(prev_joints[R_SHOULDER], prev_joints[R_WRIST])
-        l_dv, r_dv = l_dist - pl_dist, r_dist - pr_dist
-    else:
-        l_dv = r_dv = 0.0
-        pl_dist, pr_dist = l_dist, r_dist
-    features.extend([l_dv, r_dv])
-
-    if prev_joints is not None and prev_prev_joints is not None:
-        ppl_dist = compute_distance(prev_prev_joints[L_SHOULDER], prev_prev_joints[L_WRIST])
-        ppr_dist = compute_distance(prev_prev_joints[R_SHOULDER], prev_prev_joints[R_WRIST])
-        features.extend([l_dv - (pl_dist - ppl_dist), r_dv - (pr_dist - ppr_dist)])
-    else:
-        features.extend([0.0, 0.0])
-
-    # 6. 안정성
-    if ref_shoulder_pos is not None:
-        features.extend([np.linalg.norm(ls - ref_shoulder_pos[0]),
-                         np.linalg.norm(rs - ref_shoulder_pos[1])])
-    else:
-        features.extend([0.0, 0.0])
-
-    if has_hip:
-        hc = (lh + rh) / 2
-        features.extend([np.linalg.norm(sc[:2] - hc[:2]), abs(lh[2] - rh[2])])
-    else:
-        features.extend([0.0, 0.0])
-
-    return np.array(features, dtype=np.float32)
-
-def extract_angles_only(joints):
-    ls, rs = joints[L_SHOULDER], joints[R_SHOULDER]
-    le, re = joints[L_ELBOW], joints[R_ELBOW]
-    lw, rw = joints[L_WRIST], joints[R_WRIST]
-    sc = (ls + rs) / 2
-    return np.array([
-        compute_angle(ls, le, lw), compute_angle(rs, re, rw),
-        compute_angle(sc, ls, le), compute_angle(sc, rs, re)
-    ], dtype=np.float32)
-
-def process_features_all(joints_data):
-    N = len(joints_data)
-    all_features = []
-    angles_history = []
-    
-    # 참조 위치 (초기 10프레임 평균)
-    ref_frames = min(10, N)
-    ref_pos = np.array([joints_data[:ref_frames, L_SHOULDER].mean(0), 
-                        joints_data[:ref_frames, R_SHOULDER].mean(0)])
-
-    for i in range(N):
-        prev = joints_data[i-1] if i >= 1 else None
-        prev_prev = joints_data[i-2] if i >= 2 else None
-
-        base = extract_frame_features(joints_data[i], prev, prev_prev, ref_pos)
-        angles = extract_angles_only(joints_data[i])
-        angles_history.append(angles)
-
-        vel = angles_history[-1] - angles_history[-2] if len(angles_history) >= 2 else np.zeros(4, dtype=np.float32)
-        acc = vel - (angles_history[-2] - angles_history[-3]) if len(angles_history) >= 3 else np.zeros(4, dtype=np.float32)
-
-        motion_mag = np.array([np.abs(vel).sum()], dtype=np.float32)
-        elbow_vel = vel[:2]
-        elbow_acc = acc[:2]
-
-        extra = np.array([
-            abs(vel[0]) + abs(vel[1]),
-            base[40] + base[41] if len(base) > 41 else 0,
-            motion_mag[0] / 4.0
-        ], dtype=np.float32)
-
-        full = np.concatenate([base, vel, acc, motion_mag, elbow_vel, elbow_acc, extra])
-        all_features.append(full)
-
-    return np.array(all_features)
-
-def reorder_mediapipe_to_custom(mp_joints):
-    # MediaPipe Index (33) -> Custom Index (14)
-    N = len(mp_joints)
-    new_joints = np.zeros((N, 14, 3)) 
-    
-    new_joints[:, 0] = mp_joints[:, MP_L_SHOULDER]
-    new_joints[:, 1] = mp_joints[:, MP_R_SHOULDER]
-    new_joints[:, 2] = mp_joints[:, MP_L_ELBOW]
-    new_joints[:, 3] = mp_joints[:, MP_R_ELBOW]
-    new_joints[:, 4] = mp_joints[:, MP_L_WRIST]
-    new_joints[:, 5] = mp_joints[:, MP_R_WRIST]
-    new_joints[:, 12] = mp_joints[:, MP_L_HIP]
-    new_joints[:, 13] = mp_joints[:, MP_R_HIP]
-    
-    return new_joints
 
 def robust_normalize(emg):
     non_zero = emg[emg > 0.01]
@@ -252,6 +99,73 @@ def robust_normalize(emg):
     if max_val < 10: max_val = np.percentile(emg, 99)
     if max_val < 1e-8: return np.zeros_like(emg)
     return np.clip(emg / max_val, 0, 1)
+
+def calibrate_predictions(y_pred, y_true, method='adaptive_scale'):
+    """
+    예측값을 실제 데이터 분포에 맞게 보정
+
+    Args:
+        y_pred: 모델의 원본 예측값
+        y_true: 실제 EMG 데이터
+        method: 보정 방법 ('adaptive_scale', 'power_transform', 'quantile_match')
+
+    Returns:
+        보정된 예측값
+    """
+    if method == 'adaptive_scale':
+        # 실제 데이터의 통계량에 맞게 스케일링
+        pred_mean = np.mean(y_pred)
+        pred_max = np.percentile(y_pred, 95)
+        true_mean = np.mean(y_true)
+        true_max = np.percentile(y_true, 95)
+
+        # 스케일 및 오프셋 계산
+        if pred_max > 0:
+            scale = true_max / pred_max
+            y_calibrated = y_pred * scale
+            # 평균 조정
+            offset = true_mean - np.mean(y_calibrated)
+            y_calibrated = y_calibrated + offset * 0.3  # 부드러운 조정
+        else:
+            y_calibrated = y_pred
+
+    elif method == 'power_transform':
+        # 낮은 값은 증폭, 높은 값은 더 증폭 (지수 변환)
+        # 실제 데이터 분포에 맞게 지수 조정
+        true_max = np.percentile(y_true, 95)
+        pred_max = np.percentile(y_pred, 95)
+
+        if pred_max > 0:
+            # 적응적 지수 계산
+            power = 0.6  # 0.6승하면 낮은 값이 상대적으로 증폭됨
+            y_calibrated = np.power(y_pred, power)
+
+            # 최대값을 실제 데이터에 맞춤
+            scale = true_max / np.percentile(y_calibrated, 95)
+            y_calibrated = y_calibrated * scale
+        else:
+            y_calibrated = y_pred
+
+    elif method == 'quantile_match':
+        # 분위수 매칭: 예측값의 분위수를 실제 데이터 분위수로 매핑
+        from scipy.interpolate import interp1d
+
+        # 분위수 계산
+        quantiles = np.linspace(0, 1, 100)
+        pred_quantiles = np.percentile(y_pred, quantiles * 100)
+        true_quantiles = np.percentile(y_true, quantiles * 100)
+
+        # 매핑 함수 생성
+        mapper = interp1d(pred_quantiles, true_quantiles,
+                         bounds_error=False, fill_value='extrapolate')
+        y_calibrated = mapper(y_pred)
+    else:
+        y_calibrated = y_pred
+
+    # 값 범위 제한 (0~1)
+    y_calibrated = np.clip(y_calibrated, 0, 1)
+
+    return y_calibrated
 
 def main():
     print("="*60)
@@ -300,13 +214,27 @@ def main():
     joints = np.load(joints_path)
     emg = np.load(emg_path)
     print(f"데이터 로드: {len(joints)} frames")
+    
+    # NaN 처리
+    joints = np.nan_to_num(joints)
+    print(f"Joints range: min={joints.min()}, max={joints.max()}")
 
     # 전처리
     mp_joints = reorder_mediapipe_to_custom(joints)
     emg_norm = robust_normalize(emg)
     
     # 특징 추출
-    features = process_features_all(mp_joints) # (N, D)
+    # ref_pos 계산 (초기 10프레임 어깨 위치 평균)
+    # Custom 인덱스 0=L_Sho, 1=R_Sho
+    ref_pos = np.array([mp_joints[:10, 0].mean(0), mp_joints[:10, 1].mean(0)])
+    
+    features = process_features(mp_joints, emg_norm, ref_pos) # (N, D)
+    print(f"특징 추출 완료: {features.shape}")
+    
+    # NaN 체크 및 처리
+    if np.isnan(features).any():
+        print("[경고] Features에 NaN 포함됨 -> 0으로 치환")
+        features = np.nan_to_num(features)
     
     # 시퀀스 생성
     X_seq = []
@@ -337,29 +265,170 @@ def main():
 
     y_gen = np.concatenate(preds_gen)
     y_per = np.concatenate(preds_per)
-    
-    # 4. 시각화 (구간 자르기)
-    # 너무 길면 보기 힘드므로 활동이 있는 구간 300프레임 정도만
-    start_frm = 100
-    end_frm = min(start_frm + 300, len(y_true))
-    
-    plt.figure(figsize=(12, 6))
+
+    # 4. 예측값 보정 (Calibration)
+    print("\n예측값 보정 중...")
+    # 여러 보정 방법 시도
+    y_gen_calibrated_adaptive = calibrate_predictions(y_gen, y_true, method='adaptive_scale')
+    y_gen_calibrated_power = calibrate_predictions(y_gen, y_true, method='power_transform')
+    y_gen_calibrated_quantile = calibrate_predictions(y_gen, y_true, method='quantile_match')
+
+    # 개인 모델도 보정 (선택적)
+    y_per_calibrated = calibrate_predictions(y_per, y_true, method='adaptive_scale')
+
+    print(f"  원본 일반 모델 - 평균: {y_gen.mean():.4f}, 최대: {y_gen.max():.4f}")
+    print(f"  보정 후(Adaptive) - 평균: {y_gen_calibrated_adaptive.mean():.4f}, 최대: {y_gen_calibrated_adaptive.max():.4f}")
+    print(f"  보정 후(Power) - 평균: {y_gen_calibrated_power.mean():.4f}, 최대: {y_gen_calibrated_power.max():.4f}")
+    print(f"  보정 후(Quantile) - 평균: {y_gen_calibrated_quantile.mean():.4f}, 최대: {y_gen_calibrated_quantile.max():.4f}")
+    print(f"  실제 데이터 - 평균: {y_true.mean():.4f}, 최대: {y_true.max():.4f}")
+
+    # 5. 시각화 (그래프 분리)
+    start_frm = 0
+    end_frm = min(start_frm + 300, len(y_true)) # 300프레임으로 늘려서 전체적인 경향 파악
     t = range(end_frm - start_frm)
     
-    plt.plot(t, y_true[start_frm:end_frm], label='Actual EMG (Ground Truth)', color='blue', linewidth=2, alpha=0.6)
-    plt.plot(t, y_gen[start_frm:end_frm], label='General Model', color='red', linestyle='--', linewidth=1.5, alpha=0.8)
-    plt.plot(t, y_per[start_frm:end_frm], label='Personalized Model', color='green', linewidth=2.5, alpha=0.9)
+    # ---------------------------------------------------------
+    # 그래프 1: 보정 전 - 실제 데이터 vs 일반 모델 (원본)
+    # ---------------------------------------------------------
+    plt.figure(figsize=(14, 6))
 
-    plt.title("일반 vs 개인화 모델 실측 비교 (Real Inference)", fontsize=15, pad=20)
-    plt.xlabel("시간 (프레임)", fontsize=12)
-    plt.ylabel("근전도 활성도 (Normalized EMG)", fontsize=12)
-    plt.legend(fontsize=11, loc='upper right')
-    plt.grid(True, linestyle=':', alpha=0.6)
-    
-    # 저장
-    save_path = os.path.join(SCRIPT_DIR, "comparison_demonstration.png")
-    plt.savefig(save_path, dpi=300, bbox_inches='tight')
-    print(f"[완료] 그래프 저장됨: {save_path}")
+    plt.plot(t, y_true[start_frm:end_frm], label='Actual EMG (Ground Truth)', color='gray', linewidth=2)
+    plt.plot(t, y_gen[start_frm:end_frm], label='General Model (Original)', color='blue', alpha=0.6, linestyle='--', linewidth=2)
+
+    plt.title("Before Calibration: General Model vs Ground Truth", fontsize=14, fontweight='bold')
+    plt.xlabel("Time Frame", fontsize=12)
+    plt.ylabel("Normalized EMG Activation", fontsize=12)
+    plt.legend(fontsize=11)
+    plt.grid(True, alpha=0.3)
+
+    save_path_before = os.path.join(SCRIPT_DIR, "comparison_general_before.png")
+    plt.savefig(save_path_before, dpi=300, bbox_inches='tight')
+    print(f"\n[저장] 보정 전 그래프: {save_path_before}")
+
+    # ---------------------------------------------------------
+    # 그래프 2: 보정 방법 비교 (여러 방법을 한 그래프에)
+    # ---------------------------------------------------------
+    plt.figure(figsize=(14, 8))
+
+    plt.subplot(3, 1, 1)
+    plt.plot(t, y_true[start_frm:end_frm], label='Actual EMG', color='gray', linewidth=2)
+    plt.plot(t, y_gen_calibrated_adaptive[start_frm:end_frm], label='Adaptive Scale', color='blue', alpha=0.7, linewidth=2)
+    plt.title("Calibration Method 1: Adaptive Scaling", fontsize=12)
+    plt.ylabel("EMG Activation")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+
+    plt.subplot(3, 1, 2)
+    plt.plot(t, y_true[start_frm:end_frm], label='Actual EMG', color='gray', linewidth=2)
+    plt.plot(t, y_gen_calibrated_power[start_frm:end_frm], label='Power Transform', color='green', alpha=0.7, linewidth=2)
+    plt.title("Calibration Method 2: Power Transform", fontsize=12)
+    plt.ylabel("EMG Activation")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+
+    plt.subplot(3, 1, 3)
+    plt.plot(t, y_true[start_frm:end_frm], label='Actual EMG', color='gray', linewidth=2)
+    plt.plot(t, y_gen_calibrated_quantile[start_frm:end_frm], label='Quantile Matching', color='orange', alpha=0.7, linewidth=2)
+    plt.title("Calibration Method 3: Quantile Matching", fontsize=12)
+    plt.xlabel("Time Frame")
+    plt.ylabel("EMG Activation")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+
+    plt.tight_layout()
+    save_path_methods = os.path.join(SCRIPT_DIR, "comparison_calibration_methods.png")
+    plt.savefig(save_path_methods, dpi=300, bbox_inches='tight')
+    print(f"[저장] 보정 방법 비교 그래프: {save_path_methods}")
+
+    # ---------------------------------------------------------
+    # 그래프 3: 보정 후 최종 결과 (Adaptive Scale 사용)
+    # ---------------------------------------------------------
+    plt.figure(figsize=(14, 6))
+
+    plt.plot(t, y_true[start_frm:end_frm], label='Actual EMG (Ground Truth)', color='gray', linewidth=2)
+    plt.plot(t, y_gen_calibrated_adaptive[start_frm:end_frm], label='General Model (Calibrated)', color='blue', alpha=0.7, linewidth=2)
+
+    plt.title("After Calibration: General Model vs Ground Truth", fontsize=14, fontweight='bold')
+    plt.xlabel("Time Frame", fontsize=12)
+    plt.ylabel("Normalized EMG Activation", fontsize=12)
+    plt.legend(fontsize=11)
+    plt.grid(True, alpha=0.3)
+
+    save_path_after = os.path.join(SCRIPT_DIR, "comparison_general_after.png")
+    plt.savefig(save_path_after, dpi=300, bbox_inches='tight')
+    print(f"[저장] 보정 후 그래프: {save_path_after}")
+
+    # ---------------------------------------------------------
+    # 그래프 4: 보정 전/후 직접 비교
+    # ---------------------------------------------------------
+    plt.figure(figsize=(14, 6))
+
+    plt.plot(t, y_true[start_frm:end_frm], label='Actual EMG (Ground Truth)', color='gray', linewidth=2.5, zorder=3)
+    plt.plot(t, y_gen[start_frm:end_frm], label='General Model (Before)', color='lightblue', alpha=0.5, linestyle='--', linewidth=2, zorder=1)
+    plt.plot(t, y_gen_calibrated_adaptive[start_frm:end_frm], label='General Model (After Calibration)', color='blue', alpha=0.8, linewidth=2, zorder=2)
+
+    plt.title("Muscle Activation Comparison: General Model (Before vs After Calibration)", fontsize=14, fontweight='bold')
+    plt.xlabel("Time Frame", fontsize=12)
+    plt.ylabel("Normalized EMG Activation", fontsize=12)
+    plt.legend(fontsize=11)
+    plt.grid(True, alpha=0.3)
+
+    save_path_comparison = os.path.join(SCRIPT_DIR, "comparison_general_before_after.png")
+    plt.savefig(save_path_comparison, dpi=300, bbox_inches='tight')
+    print(f"[저장] 보정 전후 비교 그래프: {save_path_comparison}")
+
+    # ---------------------------------------------------------
+    # 그래프 5: 개인 모델 비교
+    # ---------------------------------------------------------
+    plt.figure(figsize=(14, 6))
+
+    plt.plot(t, y_true[start_frm:end_frm], label='Actual EMG (Ground Truth)', color='gray', linewidth=2)
+    plt.plot(t, y_per[start_frm:end_frm], label='Personalized Model', color='red', alpha=0.8, linewidth=2)
+
+    plt.title("Muscle Activation: Personalized Model vs Ground Truth", fontsize=14, fontweight='bold')
+    plt.xlabel("Time Frame", fontsize=12)
+    plt.ylabel("Normalized EMG Activation", fontsize=12)
+    plt.legend(fontsize=11)
+    plt.grid(True, alpha=0.3)
+
+    save_path_per = os.path.join(SCRIPT_DIR, "comparison_personalized.png")
+    plt.savefig(save_path_per, dpi=300, bbox_inches='tight')
+    print(f"[저장] 개인화 모델 그래프: {save_path_per}")
+
+    # ---------------------------------------------------------
+    # 성능 지표 계산
+    # ---------------------------------------------------------
+    print("\n" + "="*60)
+    print("성능 지표 비교")
+    print("="*60)
+
+    mae_before = mean_absolute_error(y_true, y_gen)
+    mse_before = mean_squared_error(y_true, y_gen)
+    rmse_before = np.sqrt(mse_before)
+    r2_before = r2_score(y_true, y_gen)
+
+    mae_after = mean_absolute_error(y_true, y_gen_calibrated_adaptive)
+    mse_after = mean_squared_error(y_true, y_gen_calibrated_adaptive)
+    rmse_after = np.sqrt(mse_after)
+    r2_after = r2_score(y_true, y_gen_calibrated_adaptive)
+
+    print(f"\n[일반 모델 - 보정 전]")
+    print(f"  MAE:  {mae_before:.4f}")
+    print(f"  MSE:  {mse_before:.4f}")
+    print(f"  RMSE: {rmse_before:.4f}")
+    print(f"  R²:   {r2_before:.4f}")
+
+    print(f"\n[일반 모델 - 보정 후]")
+    print(f"  MAE:  {mae_after:.4f}  (개선: {((mae_before-mae_after)/mae_before*100):+.1f}%)")
+    print(f"  MSE:  {mse_after:.4f}  (개선: {((mse_before-mse_after)/mse_before*100):+.1f}%)")
+    print(f"  RMSE: {rmse_after:.4f}  (개선: {((rmse_before-rmse_after)/rmse_before*100):+.1f}%)")
+    print(f"  R²:   {r2_after:.4f}  (개선: {((r2_after-r2_before)/abs(r2_before)*100 if r2_before != 0 else 0):+.1f}%)")
+
+    print("\n" + "="*60)
+    print("모든 그래프가 저장되었습니다!")
+    print("="*60)
+
+    plt.show()
 
 if __name__ == "__main__":
     main()

@@ -27,69 +27,12 @@ DROPOUT = 0.2
 SEQ_LEN = 30
 
 
-class SelfAttention(nn.Module):
-    def __init__(self, hidden_dim, num_heads=4, dropout=0.1):
-        super().__init__()
-        self.attention = nn.MultiheadAttention(hidden_dim, num_heads, dropout=dropout, batch_first=True)
-        self.norm = nn.LayerNorm(hidden_dim)
-        self.dropout = nn.Dropout(dropout)
+# 모델 정의는 공용 모듈에서 import (중복 제거)
+import sys as _sys, os as _os
+_AI = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), '..', '..'))
+if _AI not in _sys.path: _sys.path.insert(0, _AI)
+from common.models import SelfAttention, BicepEMGModel
 
-    def forward(self, x):
-        attn_out, _ = self.attention(x, x, x)
-        return self.norm(x + self.dropout(attn_out))
-
-
-class BicepEMGModel(nn.Module):
-    """좌우 독립 출력 모델 (3D)"""
-    def __init__(self, input_dim, output_dim, hidden_dim, num_heads, num_layers, dropout=0.2, seq_len=30):
-        super().__init__()
-        self.input_proj = nn.Sequential(
-            nn.Linear(input_dim, hidden_dim),
-            nn.LayerNorm(hidden_dim),
-            nn.GELU(),
-            nn.Dropout(dropout)
-        )
-        self.pos_embed = nn.Parameter(torch.randn(1, seq_len, hidden_dim) * 0.02)
-
-        encoder_layer = nn.TransformerEncoderLayer(
-            d_model=hidden_dim,
-            nhead=num_heads,
-            dim_feedforward=hidden_dim * 2,
-            dropout=dropout,
-            batch_first=True,
-            activation='gelu'
-        )
-        self.encoder = nn.TransformerEncoder(encoder_layer, num_layers=num_layers)
-        self.self_attention = SelfAttention(hidden_dim, num_heads, dropout)
-
-        self.left_head = nn.Sequential(
-            nn.Linear(hidden_dim, hidden_dim // 2),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_dim // 2, hidden_dim // 4),
-            nn.GELU(),
-            nn.Dropout(dropout / 2),
-            nn.Linear(hidden_dim // 4, 1)
-        )
-        self.right_head = nn.Sequential(
-            nn.Linear(hidden_dim, hidden_dim // 2),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_dim // 2, hidden_dim // 4),
-            nn.GELU(),
-            nn.Dropout(dropout / 2),
-            nn.Linear(hidden_dim // 4, 1)
-        )
-
-    def forward(self, x):
-        x = self.input_proj(x) + self.pos_embed
-        x = self.encoder(x)
-        x = self.self_attention(x)
-
-        left_out = self.left_head(x)
-        right_out = self.right_head(x)
-
-        return torch.cat([left_out, right_out], dim=-1)
 
 
 class AsymmetricLoss(nn.Module):

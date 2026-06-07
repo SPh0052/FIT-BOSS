@@ -190,19 +190,42 @@ def main():
         
     t = range(len(y_view))
     
-    plt.plot(t, y_view, label='Actual EMG (Ground Truth)', color='black', alpha=0.3, linewidth=1.5)
-    plt.plot(t, p_gen_view, label='General Model', color='blue', alpha=0.7, linestyle='--')
-    plt.plot(t, p_per_view, label='Personalized Model', color='red', alpha=0.8)
-    
-    plt.title("Muscle Activation Comparison: General vs Personalized")
+    # ---------------------------------------------------------
+    # 그래프 1: 실제 데이터 vs 일반 모델
+    # ---------------------------------------------------------
+    plt.figure(figsize=(12, 5))
+    plt.plot(t, y_view, label='Actual EMG (Ground Truth)', color='gray', linewidth=1.5)
+    plt.plot(t, p_gen_view, label='General Model', color='blue', alpha=0.7, linestyle='--', linewidth=2)
+
+    plt.title("Muscle Activation: Actual EMG vs General Model")
     plt.xlabel("Time Frame")
     plt.ylabel("Normalized EMG Activation")
     plt.legend()
     plt.grid(True, alpha=0.3)
-    
-    save_path = os.path.join(SCRIPT_DIR, "comparison_result.png")
-    plt.savefig(save_path)
-    print(f"  - 그래프 저장 완료: {save_path}")
+    plt.tight_layout()
+
+    save_path_gen = os.path.join(SCRIPT_DIR, "comparison_general_vs_real.png")
+    plt.savefig(save_path_gen, dpi=300)
+    print(f"  - 일반 모델 비교 그래프 저장 완료: {save_path_gen}")
+    plt.show()
+
+    # ---------------------------------------------------------
+    # 그래프 2: 실제 데이터 vs 개인 모델
+    # ---------------------------------------------------------
+    plt.figure(figsize=(12, 5))
+    plt.plot(t, y_view, label='Actual EMG (Ground Truth)', color='gray', linewidth=1.5)
+    plt.plot(t, p_per_view, label='Personalized Model', color='red', alpha=0.8, linewidth=2)
+
+    plt.title("Muscle Activation: Actual EMG vs Personalized Model")
+    plt.xlabel("Time Frame")
+    plt.ylabel("Normalized EMG Activation")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+
+    save_path_per = os.path.join(SCRIPT_DIR, "comparison_personal_vs_real.png")
+    plt.savefig(save_path_per, dpi=300)
+    print(f"  - 개인 모델 비교 그래프 저장 완료: {save_path_per}")
     plt.show()
 
 if __name__ == "__main__":

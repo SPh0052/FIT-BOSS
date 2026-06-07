@@ -57,6 +57,36 @@ def compute_angle(p1, p2, p3):
         return 1.0
     return np.clip(np.dot(v1, v2) / (n1 * n2), -1.0, 1.0)
 
+def reorder_mediapipe_to_custom(mp_joints):
+    """
+    MediaPipe(33) -> extract_bicep_motion Custom Index 변환
+    
+    Custom Index (extract_bicep_motion.py):
+    L_SHOULDER=0, R_SHOULDER=1
+    L_ELBOW=2, R_ELBOW=3
+    L_WRIST=4, R_WRIST=5
+    L_HIP=12, R_HIP=13
+    """
+    # MediaPipe Indices
+    MP_L_SHOULDER, MP_R_SHOULDER = 11, 12
+    MP_L_ELBOW, MP_R_ELBOW = 13, 14
+    MP_L_WRIST, MP_R_WRIST = 15, 16
+    MP_L_HIP, MP_R_HIP = 23, 24
+    
+    N = len(mp_joints)
+    new_joints = np.zeros((N, 14, 3)) 
+    
+    new_joints[:, 0] = mp_joints[:, MP_L_SHOULDER]
+    new_joints[:, 1] = mp_joints[:, MP_R_SHOULDER]
+    new_joints[:, 2] = mp_joints[:, MP_L_ELBOW]
+    new_joints[:, 3] = mp_joints[:, MP_R_ELBOW]
+    new_joints[:, 4] = mp_joints[:, MP_L_WRIST]
+    new_joints[:, 5] = mp_joints[:, MP_R_WRIST]
+    new_joints[:, 12] = mp_joints[:, MP_L_HIP]
+    new_joints[:, 13] = mp_joints[:, MP_R_HIP]
+    
+    return new_joints
+
 
 def compute_unit_vector(p1, p2):
     v = p2 - p1
