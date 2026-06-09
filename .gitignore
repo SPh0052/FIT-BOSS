@@ -347,8 +347,14 @@ ai_models/MIA/
 *.temp
 
 # ======================
-# Executables (대용량)
+# Executables (대용량) - GitHub Releases로 배포
 # ======================
+# 실수로 다시 커밋되지 않도록 차단
+frontend/public/download/
+frontend/src/public/download/
+*.exe
+# Unity 대용량 사운드 (예: ingame_2.wav)
+UNITY_FITBOSS/Assets/sound/ingame_2.wav
 
 # Claude Code
 .claude/
