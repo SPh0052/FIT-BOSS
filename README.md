@@ -16,6 +16,11 @@
 
 [🎥 시연 영상 보러가기](https://youtu.be/yZyt_5UgfM4) | [📄 상세 기술 문서(Team Notion)](https://evening-music-b1f.notion.site/FIT-BOSS-2e9e7d24dc8481998a18e48e77eddb3b?source=copy_link) | [🚀 배포 사이트 **2월 13일 폐쇄**](https://i14e102.p.ssafy.io)
 
+### 📥 게임 다운로드
+
+> 게임 설치파일(`FitBoss_SetUp_2.0.exe`)과 일부 대용량 에셋은
+> **[GitHub Releases](https://github.com/SPh0052/FIT-BOSS/releases/latest)** 에서 다운로드 받으실 수 있습니다.
+
 </div>
 
 ---
